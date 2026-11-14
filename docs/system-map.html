@@ -493,7 +493,7 @@ details.change .also { margin: 6px 0 0 14px; display: flex; gap: 6px; flex-wrap:
 <!-- REPO-DATA:END -->
 <script>
 // ---------- what this map describes: bump on every update ----------
-const MAP_STAMP = { date: "30 Oct 2026" };   // the date the hand-written views were last reviewed
+const MAP_STAMP = { date: "14 Nov 2026" };   // the date the hand-written views were last reviewed
 
 // ---------- data: loopholes. A fixed one keeps its number: add fixed: "v1.x.y" ----------
 const LOOPS = [
@@ -919,6 +919,26 @@ const LOOPS = [
     impact: "A customer dispute months later could not be answered with the signed document, and a deletion of accepted work left no explanation.",
     fix: "project_delete requires a reason when sign-off evidence exists; services/retention.keep_evidence writes the pack before soft_delete; the admins get a bell item; trim_evidence runs with the audit retention.",
     ref: "routes/projects.py project_delete; services/retention.py; services/signoff.py evidence; backup.py; test_v2_evidence.py", on: ["lc-purge", "lc-signoff", "data"] },
+  { id: 85, fixed: "v2.1.1", done: "The tunnel's nginx sends a request that arrived at Cloudflare over http:// to https:// (it reads X-Forwarded-Proto and CF-Visitor), CI proves it on the nginx image the stack runs, and the deploy guide lists Always Use HTTPS as a required edge setting. Either one alone is enough.", sev: "high", area: "Infrastructure", title: "The sign-in page was served over plain http://",
+    what: "Cloudflare answers on port 80 as well as 443 and delivered both to the origin; nginx told the app every request was HTTPS. With Always Use HTTPS off at the edge, http://odin.protect24x7.com/login answered 200 with the page (found from outside on 9 Nov 2026, still so on 14 Nov).",
+    impact: "Someone who typed the address without https, on a device that had never visited, got the sign-in form unencrypted; a password typed there would cross the network to Cloudflare in the clear, and anyone on that network could alter the page.",
+    fix: "deploy/nginx.cloudflare.conf map + return 301; a CI step that runs the real nginx image with that config; the updater treats an nginx that is down or refuses its config as unhealthy; DEPLOY.md and docs/GO_LIVE.md name the edge setting.",
+    ref: "deploy/nginx.cloudflare.conf; .github/workflows/ci.yml docker job; deploy/odin-update.sh healthy; DEPLOY.md", on: ["cf", "nginx"] },
+  { id: 86, fixed: "v2.1.1", done: "What a person typed before a sign-out is stashed with their user id and given back only to them; a stash found under another account is deleted unshown, a chosen sign-out clears it, and one-time codes are never stashed.", sev: "medium", area: "Access", title: "Words typed before a sign-out could reach the next person on that tab",
+    what: "v2.1.0 keeps the text fields of a page in sessionStorage when the session ends, and puts them back after the sign-in. The stash named the page but not the person, and signing out did not clear it.",
+    impact: "On a shared computer, a second person signing in on the same tab and page within the hour saw the first person's unsent note or comment in the field.",
+    fix: "frontend/src/lib/drafts.ts: the stash carries the user id; installDrafts runs once the session says who is signed in (App.tsx); clearDrafts on sign-out (AppShell.tsx).",
+    ref: "frontend/src/lib/drafts.ts; frontend/src/lib/drafts.test.ts; frontend/e2e/flows.spec.ts", on: ["app"] },
+  { id: 87, fixed: "v2.1.1", done: "A read token may make api_reads_per_minute calls a minute (120 by default, Settings › Security), counted across every address; the next call answers 429 with Retry-After. A cross-rollout test (test_v2_isolation.py) now tries every route as an outsider and with another rollout's ids, and a text upload must read as text.", sev: "low", area: "Access", title: "The read API had no rate limit",
+    what: "GET /api/v1/* answered a valid read token as often as it was asked; only sign-in, links, guest writes, the intake and the feeds were throttled.",
+    impact: "A leaked or runaway token could pull every rollout in a loop and load the single SQLite writer, with nothing slowing it.",
+    fix: "routes/tokens.token_required counts read calls per token through security.rate_limited; policy api_reads_per_minute.",
+    ref: "routes/tokens.py; policies.py; test_v2_hardening.py ReadThrottleTestCase; test_v2_isolation.py; security.py content_matches_extension", on: ["scripts", "app"] },
+  { id: 88, fixed: "v2.1.1", done: "A stage the customer declined holds every move out of it, a move back included; the ways out are the customer's approval or a typed reason, which is audited.", sev: "medium", area: "Lifecycle", title: "A customer's decline could be walked round",
+    what: "v2.1.0 held only a forward move out of a declined stage. Moving the rollout back one stage was free, and from there a jump forward passed the declined stage with nothing asked; swapping the declined stage with the next one in the stage list did the same. The pages only move forward, so it took a direct API call or the vendor link (found by the security review of 14 Nov 2026).",
+    impact: "The rollout could leave a stage the customer had refused, with no reason typed and no override in the audit trail, also by a project manager where only Admins may override.",
+    fix: "services/gates.blocked checks the decline for any move out of the stage, not only when stages are passed.",
+    ref: "services/gates.py blocked; test_v2_approver.py test_a_declined_stage_cannot_be_walked_round", on: ["lc-stages", "app"] },
 ];
 const SEV_ORDER = { high: 0, medium: 1, low: 2, decision: 3 };
 const byId = Object.fromEntries(LOOPS.map((l) => [l.id, l]));
