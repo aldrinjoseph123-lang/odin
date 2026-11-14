@@ -91,7 +91,9 @@ cd /opt/odin && git checkout v1.0.0     # production runs a tag, never a moving 
      one-time link is their authentication).
    - Policy *Health* — **Bypass**, path `healthz`.
    - Guest links are switched off in Odin (Phase 3), so `/guest/*` stays behind Access.
-4. **Security:** WAF managed ruleset on; rate limiting rule: `/login` POST,
+4. **HTTPS only:** SSL/TLS → Edge Certificates → **Always Use HTTPS: on**
+   (after go-live: `curl -sI http://odin.<yourdomain>/login` answers `301`).
+5. **Security:** WAF managed ruleset on; rate limiting rule: `/login` POST,
    5 requests / minute / IP → block 10 min; Bot Fight Mode on.
 
 **Check:** the Access application lists three policies in the order Bypass, Bypass, Allow.

@@ -39,7 +39,7 @@ jobs:
       - name: Python tests
         # the whole output, no pipe: a failure prints where it happened. -u: print() output stays in order.
         # Every test_*.py module is named here (test_v18_meta checks the list against the files on disk).
-        run: python -u -m unittest test_app test_fix_security test_fix_logic test_release_safety test_scheduler_ops test_v18_identity test_v18_notify test_v18_projects test_v18_ops test_v18_client test_v18_leftovers test_v18_infra test_v18_fixes test_v18_resend test_v2_fields test_v2_deps test_v2_switches test_v2_lock test_v2_gates test_v2_intake test_v2_workload test_v2_milestones test_v2_selfserve test_v2_tools test_v2_rules test_v2_notify test_v2_lead test_v2_integrate test_v2_fixes test_v2_review test_v2_hardening test_v2_atomic test_v2_friction test_v2_approver test_v2_repeats test_v2_evidence test_v18_meta
+        run: python -u -m unittest test_app test_fix_security test_fix_logic test_release_safety test_scheduler_ops test_v18_identity test_v18_notify test_v18_projects test_v18_ops test_v18_client test_v18_leftovers test_v18_infra test_v18_fixes test_v18_resend test_v2_fields test_v2_deps test_v2_switches test_v2_lock test_v2_gates test_v2_intake test_v2_workload test_v2_milestones test_v2_selfserve test_v2_tools test_v2_rules test_v2_notify test_v2_lead test_v2_integrate test_v2_fixes test_v2_review test_v2_hardening test_v2_atomic test_v2_friction test_v2_approver test_v2_repeats test_v2_evidence test_v2_isolation test_v18_meta
       - name: Server updater self-check
         run: sh deploy/test-odin-update.sh
       - name: Dependency advisories (pip-audit)
@@ -160,6 +160,28 @@ jobs:
             sleep 1
           done
           echo "never became healthy"; docker logs odin; exit 1
+      - name: The tunnel's nginx config loads and sends plain HTTP to HTTPS
+        run: |
+          # the image the stack runs, with the config production mounts, in front of the app booted above
+          image=$(sed -n 's/^ *image: *\(nginx:[^ ]*\).*/\1/p' docker-compose.yml)
+          docker run -d --name front --add-host app:host-gateway -p 8080:80 \
+            -v "$PWD/deploy/nginx.cloudflare.conf:/etc/nginx/conf.d/default.conf:ro" "$image"
+          sleep 2
+          docker exec front nginx -t || { docker logs front; exit 1; }
+          ask() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: odin.example' "$@"; }
+          got=$(ask -H 'X-Forwarded-Proto: http' -H 'CF-Visitor: {"scheme":"http"}' 'http://127.0.0.1:8080/login?next=/x')
+          [ "$got" = "301 https://odin.example/login?next=/x" ] || { echo "plain HTTP (both headers) was not sent to HTTPS: $got"; docker logs front; exit 1; }
+          got=$(ask -H 'CF-Visitor: {"scheme":"http"}' http://127.0.0.1:8080/login)
+          [ "$got" = "301 https://odin.example/login" ] || { echo "plain HTTP (CF-Visitor alone) was not sent to HTTPS: $got"; exit 1; }
+          got=$(ask -H 'X-Forwarded-Proto: http' http://127.0.0.1:8080/login)
+          [ "$got" = "301 https://odin.example/login" ] || { echo "plain HTTP (X-Forwarded-Proto alone) was not sent to HTTPS: $got"; exit 1; }
+          got=$(ask -H 'X-Forwarded-Proto: https' -H 'CF-Visitor: {"scheme":"https"}' http://127.0.0.1:8080/healthz)
+          [ "$got" = "200 " ] || { echo "an HTTPS visitor was not served: $got"; docker logs front; exit 1; }
+          got=$(ask -H 'X-Forwarded-Proto: http' -H 'CF-Visitor: {"scheme":"https"}' http://127.0.0.1:8080/healthz)
+          [ "$got" = "200 " ] || { echo "an HTTPS visitor sending their own X-Forwarded-Proto was redirected (a loop): $got"; exit 1; }
+          got=$(ask http://127.0.0.1:8080/healthz)
+          [ "$got" = "200 " ] || { echo "a call with neither header (the host's own) was not served: $got"; exit 1; }
+          echo "plain HTTP is redirected; HTTPS and local calls are served"
       - name: Secrets and state never enter the image
         run: |
           printf 'SECRET_KEY=must-not-ship\n' > .env

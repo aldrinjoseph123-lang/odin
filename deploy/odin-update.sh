@@ -59,6 +59,9 @@ healthy() {   # Docker's own health checks: the app answers /healthz, the schedu
   for service in app scheduler; do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q $service)" 2>/dev/null)" = healthy ] || return 1
   done
+  # nginx has no health check of its own: it must be running and accept the config the release mounts,
+  # or the site is down behind a healthy app (a release that breaks the config rolls back like any other)
+  docker compose exec -T nginx nginx -t >/dev/null 2>&1
 }
 
 git fetch --quiet --tags origin main 2>/dev/null || { log "fetch failed"; exit 1; }
