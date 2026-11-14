@@ -79,6 +79,8 @@ POLICIES = {
                                              label="Partner accounts end after (days)", help="A partner or customer account is deactivated, overnight, once every rollout it is on has been closed this long. 0: never; an admin deactivates them on the Users page."),
     "guest_writes_per_minute": dict(area="security", kind="int", default=10, min=1, max=120,
                                     label="Guest link writes per minute", help="Comments and stage moves through one anonymous guest link, and each partner's or customer's answers and uploads to what is asked of them; more than this in a minute is refused for a minute."),
+    "api_reads_per_minute": dict(area="security", kind="int", default=120, min=10, max=1200,
+                                 label="API reads per minute", help="Calls one read token may make to /api/v1 in a minute; more than that are refused (429) until the minute passes."),
     "undo_minutes": dict(area="security", kind="int", default=5, min=1, max=60,
                          label="Undo window (minutes)", help="How long deletes and stage moves can be undone."),
     # ---- Sign-up links and time on Odin (Settings › Sign-up & activity)
@@ -448,6 +450,7 @@ _GROUPS = {
     "Emailed links": ("mail_link_max",),
     "Uploads": ("upload_max_mb", "upload_types"),
     "Partner access": ("external_domains", "link_minutes", "guest_links_enabled", "guest_link_days", "external_access_days_after_close", "guest_writes_per_minute"),
+    "API tokens": ("api_reads_per_minute",),
     "Undo": ("undo_minutes",),
     "Sign-up links": ("signup_enabled", "signup_domains", "signup_days", "join_attempts"),
     "Time on Odin": ("activity_tracking", "activity_roles", "activity_idle_minutes"),

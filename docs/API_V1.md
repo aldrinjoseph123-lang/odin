@@ -41,7 +41,7 @@ curl -H "Authorization: Bearer odin_…" https://odin.example.com/api/v1/project
   written to the audit trail (`api_token_read`, actor `token:<name>`, naming the
   request); later reads that day only move "last used".
 - There is no CSRF check on `/api/v1` (a Bearer header cannot be forged by another
-  site). The read routes have no rate limit, so poll politely; the intake has one (below).
+  site). A read token may make 120 calls a minute (Settings › Security › API reads per minute); the next one answers `429` with `Retry-After: 60`. The intake has its own limit (below).
 - Behind Cloudflare Access, `/api/v1` needs its own Access policy (a service token)
   or the request never reaches Odin.
 

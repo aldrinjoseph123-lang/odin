@@ -5218,6 +5218,21 @@ class SecurityTestCase(unittest.TestCase):
         for ok in ["po.pdf", "sheet.XLSX", "photo.jpg"]:
             self.assertTrue(app_module_security.allowed_upload(ok), f"{ok} should be allowed")
 
+    def test_a_text_upload_must_read_as_text(self):   # security audit, 9 Nov 2026
+        from werkzeug.datastructures import FileStorage
+        def ok(data, name):
+            return app_module_security.content_matches_extension(FileStorage(stream=io.BytesIO(data), filename=name))
+        for name in ("notes.txt", "rows.csv", "mail.eml"):
+            self.assertTrue(ok(b"plain words, caf\xc3\xa9\n" * 900, name), name)   # longer than what is read
+            self.assertFalse(ok(b"MZ\x90\x00\x03\x00\x00\x00 a program", name), name)
+            self.assertFalse(ok(b"words then\x00a NUL", name), name)
+        self.assertTrue(ok("a,b\n1,2\n".encode("utf-16"), "excel.csv"), "Excel's Unicode Text starts with its mark")
+        self.assertTrue(ok(b"", "empty.txt"))
+        self.assertFalse(ok(b"<html>", "x.pdf"))   # the signature check is unchanged
+        f = FileStorage(stream=io.BytesIO(b"abc"), filename="a.txt")
+        ok_first = app_module_security.content_matches_extension(f)
+        self.assertEqual((ok_first, f.stream.read()), (True, b"abc"), "the stream is left at the start for the save")
+
     def test_active_content_upload_is_refused_by_the_route(self):
         self.login()
         self.client.post(

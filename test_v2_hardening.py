@@ -63,6 +63,33 @@ class TokenExpiryTestCase(IntakeBase):
         self.assertEqual(sorted(r[0] for r in self.sql("SELECT name FROM api_tokens")), ["new", "old"])
 
 
+class ReadThrottleTestCase(IntakeBase):
+    """Security audit, 9 Nov 2026: a read token's calls a minute are capped (policy api_reads_per_minute)."""
+    def read(self, token, path="/api/v1/projects"):
+        return app_module.app.test_client().get(path, headers={"Authorization": f"Bearer {token}"})
+
+    def test_a_read_token_is_held_to_the_policy_and_another_token_is_not(self):
+        self._set_policy(api_reads_per_minute="10")
+        one, two = self.token("bi", scope="read"), self.token("sheet", scope="read")
+        self.assertEqual([self.read(one).status_code for _ in range(10)], [200] * 10)
+        over = self.read(one)
+        self.assertEqual((over.status_code, over.headers["Retry-After"]), (429, "60"))
+        self.assertIn("10 calls this minute", over.get_json()["error"])
+        self.assertEqual(self.read(one, "/api/v1/projects/1").status_code, 429, "every read route counts together")
+        self.assertEqual(self.read(two).status_code, 200)
+        self.assertEqual(self.read("odin_nope").status_code, 401, "a bad token is still a 401, never counted")
+        with patch("security.datetime") as clock:   # a minute on, the token reads again
+            clock.utcnow.return_value = datetime.utcnow() + timedelta(seconds=61)
+            self.assertEqual(self.read(one).status_code, 200)
+            # and the minute before is gone from the table: a token that polls all week holds a minute of rows
+            self.assertEqual(self.sql("SELECT COUNT(*) FROM login_attempts WHERE username LIKE 'api:%' AND username != (SELECT 'api:' || MAX(id) FROM api_tokens)")[0][0], 1)
+
+    def test_the_intake_token_is_not_counted_as_reads(self):
+        self._set_policy(api_reads_per_minute="10")
+        self.assertEqual(self.post(DEAL).status_code, 201)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM login_attempts WHERE username LIKE 'api:%'")[0][0], 0)
+
+
 class AddressTestCase(IntakeBase):
     def call(self, ip, token, body=DEAL, **headers):
         return app_module.app.test_client().post("/api/v1/intake", json=body, environ_base={"REMOTE_ADDR": ip},

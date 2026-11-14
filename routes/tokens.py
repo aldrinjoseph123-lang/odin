@@ -18,7 +18,7 @@ from core import app, permission_required, wants_json
 from db import PROJECT_OPEN_SQL, get_db, get_stage_names
 from policies import policy
 from routes.projects import load_project
-from security import token_hash
+from security import rate_limited, token_hash
 from services.fields import named_values
 from services.audit import audit_log
 
@@ -52,6 +52,10 @@ def token_required(view=None, *, scope="read"):
             return jsonify(error=message), 401
         if row["scope"] != scope:
             return jsonify(error=f"This token has the {row['scope']} scope; this route needs a token with the {scope} scope"), 403
+        # a read token's calls a minute, from every address together (security audit, 9 Nov 2026);
+        # the intake counts its own (services/intake.py), and its refusals are logged there
+        if scope == "read" and rate_limited(f"api:{row['id']}", policy("api_reads_per_minute"), 1, any_ip=True):
+            return jsonify(error=f"This token has made {policy('api_reads_per_minute')} calls this minute; wait a minute and carry on"), 429
         db = get_db()
         if (row["last_used_at"] or "")[:10] != now[:10]:
             # one audit row per token per day, naming what it read first; last_used_at keeps the rest
