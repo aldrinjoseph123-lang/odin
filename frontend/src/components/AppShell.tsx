@@ -20,6 +20,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { useActivityPing } from "@/lib/useActivityPing"
 import { readPref } from "@/lib/usePref"
 import { settingsHome } from "@/lib/settingsMenu"
+import { clearDrafts } from "@/lib/drafts"
 import { WhatsNew } from "@/components/WhatsNew"
 
 // White top bar, ink links, accent underline on the current section. Un-ported
@@ -115,6 +116,7 @@ export default function AppShell({ user, children, messages = [], onDismiss }: {
   const items = all.filter((item) => user.kind !== "external" || ["Flow", "Rollouts"].includes(item.label))
   async function signOut() {
     await flushAppearance()   // a theme click still waiting to save
+    clearDrafts()
     await logout()
     window.location.assign("/login")
   }

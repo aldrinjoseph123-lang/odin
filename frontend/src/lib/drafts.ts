@@ -2,7 +2,11 @@
 // request comes back 401 the words typed on the page are stashed in
 // sessionStorage under its address; after the sign-in lands back there, the
 // fields that render get their words back and a toast says so. Same tab only
-// (sessionStorage), one hour, text fields and textareas, never passwords.
+// (sessionStorage), one hour, text fields and textareas, never passwords or
+// one-time codes. The words belong to the person who typed them (security
+// audit, 9 Nov 2026): the stash carries their id, only they get it back, a
+// stash found under another account is deleted unshown, and a chosen sign-out
+// clears it.
 // Values go in through the prototype setter so React's controlled inputs see
 // the change as typing.
 import { toast } from "@/lib/toast"
@@ -10,12 +14,15 @@ import { toast } from "@/lib/toast"
 const KEY = "odin.drafts"
 const HOUR = 60 * 60 * 1000
 type Field = HTMLTextAreaElement | HTMLInputElement
-type Stash = { at: number; path: string; values: Record<string, string> }
+type Stash = { at: number; path: string; user: number; values: Record<string, string> }
+
+let owner: number | null = null   // who is signed in on this page (installDrafts); nobody known, nothing kept
+let watching: MutationObserver | null = null
 
 const fieldKey = (el: Field, i: number) => el.name || el.id || el.getAttribute("aria-label") || el.placeholder || `#${i}`
 
 function fields(doc: Document): Field[] {
-  return [...doc.querySelectorAll<Field>("textarea, input[type=text], input:not([type])")].filter((el) => !el.readOnly && !el.disabled)
+  return [...doc.querySelectorAll<Field>("textarea, input[type=text], input:not([type])")].filter((el) => !el.readOnly && !el.disabled && el.autocomplete !== "one-time-code")
 }
 
 function read(): Stash | null {
@@ -27,10 +34,10 @@ function write(stash: Stash | null) {
 }
 
 export function stashDrafts(doc: Document | undefined = globalThis.document) {
-  if (!doc) return   // no page (a unit test in node)
+  if (!doc || owner === null) return   // no page (a unit test in node), or nobody signed in (the sign-in page)
   const values: Record<string, string> = {}
   fields(doc).forEach((el, i) => { if (el.value.trim()) values[fieldKey(el, i)] = el.value })
-  if (Object.keys(values).length) write({ at: Date.now(), path: doc.location.pathname, values })
+  if (Object.keys(values).length) write({ at: Date.now(), path: doc.location.pathname, user: owner, values })
 }
 
 function setValue(el: Field, v: string) {
@@ -43,7 +50,7 @@ function setValue(el: Field, v: string) {
 export function restoreDrafts(doc: Document = document): boolean {
   const stash = read()
   if (!stash) return true
-  if (Date.now() - stash.at > HOUR) { write(null); return true }
+  if (Date.now() - stash.at > HOUR || stash.user !== owner) { write(null); return true }   // stale, or someone else's words
   if (stash.path !== doc.location.pathname) return true   // another page (the sign-in page on the way back): leave it for its own
   let n = 0
   fields(doc).forEach((el, i) => {
@@ -57,10 +64,19 @@ export function restoreDrafts(doc: Document = document): boolean {
   return done
 }
 
-// At boot: fields render after the page's data, so watch the page until the stash is used up (or a minute passes).
-export function installDrafts(doc: Document = document) {
+// A chosen sign-out: nothing typed stays behind in the tab.
+export function clearDrafts() {
+  write(null)
+}
+
+// Once the session says who is signed in (App's Protected, on every page): fields render after
+// the page's data, so watch the page until the stash is used up (or a minute passes).
+export function installDrafts(userId: number, doc: Document = document) {
+  owner = userId
+  watching?.disconnect()
+  watching = null
   if (restoreDrafts(doc)) return
-  const mo = new MutationObserver(() => { if (restoreDrafts(doc)) mo.disconnect() })
+  const mo = watching = new MutationObserver(() => { if (restoreDrafts(doc)) mo.disconnect() })
   mo.observe(doc.body, { childList: true, subtree: true })
   setTimeout(() => mo.disconnect(), 60_000)
 }

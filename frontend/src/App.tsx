@@ -6,6 +6,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary"
 import Flow from "@/pages/Flow"
 import { LoadError } from "@/components/PageSkeleton"
 import { lazyPage } from "@/lib/lazyPage"
+import { installDrafts } from "@/lib/drafts"
 
 // the dashboard carries the chart library: its own chunk, fetched on first visit
 const Dashboard = lazyPage(() => import("@/pages/Dashboard"))
@@ -81,6 +82,7 @@ function Protected({ children }: { children: (user: User) => React.ReactNode }) 
         setDateFormat(next.prefs?.date_format)
         setWorkspaceZone(s.timezone)
         setPrefUser(next.id)
+        installDrafts(next.id)   // their own words from before a sign-out come back; anyone else's are deleted (lib/drafts.ts)
         setUser((prev) => prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next)
         if (s.messages?.length) setMessages(s.messages)
       }

@@ -1384,3 +1384,18 @@ test("@flow signed out mid-note: what was typed comes back after the sign-in", a
   await expect(note).toHaveValue("Half a note, typed before the session ended")
   await expect(page.getByText("What you typed before the sign-out is back.")).toBeVisible()
 })
+
+test("@flow signed out mid-note: the next person on that tab never sees it", async ({ page }) => {
+  await signIn(page, "member", "/projects/1")
+  const note = page.getByRole("combobox", { name: "Add a note" })
+  await note.fill("Words only the member should see")
+  expect((await api(page, "POST", "/logout")).status).toBe(200)
+  await note.press("Enter")
+  await expect(page.getByText(/You were signed out/).first()).toBeVisible()
+  await signIn(page, "admin", "/projects/1")   // someone else, same tab, same page, within the hour
+  await expect(note).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  await expect(note).toHaveValue("")
+  await expect(page.getByText("What you typed before the sign-out is back.")).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem("odin.drafts"))).toBeNull()   // deleted, not waiting for the member
+})
