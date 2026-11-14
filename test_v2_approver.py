@@ -130,11 +130,26 @@ class DeclinePausesTestCase(ApproverBase):
         self.assertEqual([g["kind"] for g in gate], ["declined"])
         self.assertTrue(any(g["gate_blocked"] for g in self.client.get("/api/flow").get_json()["rows"]))
         self.assertIn(f"The customer declined {self.s[1]}.", self.client.get("/api/projects/1/plan").get_json()["health"]["reasons"])
-        self.assertEqual(self.move(self.s[0]).status_code, 200)     # a move back is never held
-        self.move(self.s[1])
-        self.decline("Still no")
         self.assertEqual(self.move(self.s[2], override="Agreed on the call").status_code, 200)
         self.assertEqual(self.audits("override_stage_gate"), 1)
+
+    def test_a_declined_stage_cannot_be_walked_round(self):   # security review, 14 Nov 2026
+        self.move(self.s[1])
+        self.decline()
+        back = self.move(self.s[0])   # back one stage, then a jump past the declined one, was a free way out
+        self.assertEqual(back.status_code, 409)
+        self.assertIn(f"The customer declined {self.s[1]}", back.get_json()["error"])
+        self.assertEqual(self.sql("SELECT stage FROM projects")[0][0], self.s[1])
+        # putting the next stage in front of the declined one makes "next" a move back: held all the same
+        stage_id = self.sql("SELECT id FROM project_stages WHERE project_id = 1 AND name = ?", self.s[2])[0][0]
+        self.client.post(f"/projects/1/stages/{stage_id}/move", data={"direction": "up"})
+        self.assertEqual(self.stages()[1], self.s[2], "the stages were swapped")
+        self.assertEqual(self.move(self.s[2]).status_code, 409)
+        self.assertEqual(self.audits("override_stage_gate"), 0)
+        # the ways out are the customer's approval, or a typed reason that is audited
+        self.assertEqual(self.move(self.s[0], override="Scoping is redone with the customer").status_code, 200)
+        self.assertEqual(self.audits("override_stage_gate"), 1)
+        self.assertEqual(self.move(self.s[3]).status_code, 200, "nothing stands declined once the stage was left with a reason")
 
     def test_re_request_asks_the_approver_again_and_their_approval_lifts_the_hold(self):
         self.move(self.s[1])
