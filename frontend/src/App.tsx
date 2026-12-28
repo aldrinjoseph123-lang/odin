@@ -12,12 +12,12 @@ import { installDrafts } from "@/lib/drafts"
 const Dashboard = lazyPage(() => import("@/pages/Dashboard"))
 import { PageSkeleton } from "@/components/PageSkeleton"
 import Projects from "@/pages/Projects"
-import Project from "@/pages/Project"
-import ProjectForm from "@/pages/ProjectForm"
-import Account from "@/pages/Account"
-import MyWork from "@/pages/MyWork"
-import People from "@/pages/People"
-import Person from "@/pages/Person"
+const Project = lazyPage(() => import("@/pages/Project"))
+const ProjectForm = lazyPage(() => import("@/pages/ProjectForm"))
+const Account = lazyPage(() => import("@/pages/Account"))
+const MyWork = lazyPage(() => import("@/pages/MyWork"))
+const People = lazyPage(() => import("@/pages/People"))
+const Person = lazyPage(() => import("@/pages/Person"))
 import Alerts from "@/pages/Alerts"
 // the admin pages: most people never open them, so they are not in the main bundle (advice A21)
 const Users = lazyPage(() => import("@/pages/Users"))
@@ -135,19 +135,19 @@ export default function App() {
           ? <Navigate to="/board" replace />   /* partners always get the flow (test report UX-5: a bookmark showed a bare 403) */
           : <Suspense fallback={<PageSkeleton />}><Dashboard user={user} /></Suspense>}</Protected>} />
         <Route path="/projects" element={<Protected>{(user) => <Projects user={user} />}</Protected>} />
-        <Route path="/projects/new" element={<Protected>{(user) => <Remount search><ProjectForm user={user} /></Remount>}</Protected>} />
-        <Route path="/projects/:id/edit" element={<Protected>{(user) => <Remount><ProjectForm user={user} /></Remount>}</Protected>} />
+        <Route path="/projects/new" element={<Protected>{(user) => <Remount search>{admin(<ProjectForm user={user} />)}</Remount>}</Protected>} />
+        <Route path="/projects/:id/edit" element={<Protected>{(user) => <Remount>{admin(<ProjectForm user={user} />)}</Remount>}</Protected>} />
         <Route path="/projects/:id/signoff" element={<Protected>{(user) => <Remount><Suspense fallback={<PageSkeleton />}><Signoff user={user} /></Suspense></Remount>}</Protected>} />
         <Route path="/projects/:id/report" element={<Protected>{(user) => <Remount><Suspense fallback={<PageSkeleton />}><Report user={user} /></Suspense></Remount>}</Protected>} />
         <Route path="/reports/all" element={<Protected>{(user) => <Suspense fallback={<PageSkeleton />}><ReportAll user={user} /></Suspense>}</Protected>} />
-        <Route path="/projects/:id" element={<Protected>{(user) => <Remount><Project user={user} /></Remount>}</Protected>} />
+        <Route path="/projects/:id" element={<Protected>{(user) => <Remount>{admin(<Project user={user} />)}</Remount>}</Protected>} />
         <Route path="/users" element={<Protected>{(user) => <SettingsLayout user={user}>{admin(<Users user={user} />)}</SettingsLayout>}</Protected>} />
         <Route path="/audit-logs" element={<Protected>{(user) => <SettingsLayout user={user}>{admin(<Audit user={user} />)}</SettingsLayout>}</Protected>} />
-        <Route path="/account" element={<Protected>{(user) => <Account user={user} />}</Protected>} />
-        <Route path="/my-work" element={<Protected>{(user) => <MyWork user={user} />}</Protected>} />
-        <Route path="/people" element={<Protected>{(user) => <People user={user} />}</Protected>} />
-        <Route path="/people/workload" element={<Protected>{(user) => <Workload user={user} />}</Protected>} />
-        <Route path="/people/:id" element={<Protected>{(user) => <Remount><Person user={user} /></Remount>}</Protected>} />
+        <Route path="/account" element={<Protected>{(user) => admin(<Account user={user} />)}</Protected>} />
+        <Route path="/my-work" element={<Protected>{(user) => admin(<MyWork user={user} />)}</Protected>} />
+        <Route path="/people" element={<Protected>{(user) => admin(<People user={user} />)}</Protected>} />
+        <Route path="/people/workload" element={<Protected>{(user) => admin(<Workload user={user} />)}</Protected>} />
+        <Route path="/people/:id" element={<Protected>{(user) => <Remount>{admin(<Person user={user} />)}</Remount>}</Protected>} />
         <Route path="/alerts" element={<Protected>{(user) => <Alerts user={user} />}</Protected>} />
         <Route path="/analytics" element={<Protected>{(user) => admin(<Analytics user={user} />)}</Protected>} />
         <Route path="/settings" element={<Navigate to="/settings/general" replace />} />

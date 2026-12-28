@@ -6,12 +6,12 @@
 #
 # odin-data holds odin.db and every uploaded document. Back it up; losing it
 # loses the product. Nothing else in the stack is stateful.
-# Container logs rotate (json-file keeps growing otherwise): 3 x 10 MB each.
+# Container logs rotate (json-file keeps growing otherwise): 5 x 20 MB each.
 x-logging: &logging
   driver: json-file
   options:
-    max-size: "10m"
-    max-file: "3"
+    max-size: "20m"
+    max-file: "5"
 
 services:
   app:

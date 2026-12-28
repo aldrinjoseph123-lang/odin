@@ -672,6 +672,12 @@ export type AIView = {
   run_checks: { kind: "connect" | "smoke"; state: string; seconds: number | null; detail: string | null; model: string | null; created_at: string }[]
 }
 export type AICheck = { ok: boolean; reason?: string | null; model?: string; fingerprint?: string; models?: string[] }
+export type OutboxFailure = {
+  id: number; kind: string; to: string; subject: string; attempts: number; last_error: string | null; created_at: string
+}
+export type OutboxSummary = { pending: number; held: number; failed: number; failures: OutboxFailure[] }
+export const outboxSummary = () => getJson<OutboxSummary>("/api/settings/outbox")
+export const retryOutbox = (id?: number) => post<{ ok: true; retried: number }>("/api/settings/outbox/retry", id == null ? {} : { id })
 export const aiSettings = () => getJson<AIView>("/api/settings/ai")
 export const settingsData = (section: string, teamId = "") =>
   getJson<SettingsData>(`/api/settings?section=${encodeURIComponent(section)}${teamId ? `&team_id=${encodeURIComponent(teamId)}` : ""}`)

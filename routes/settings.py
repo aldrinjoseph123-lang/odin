@@ -6,10 +6,10 @@ Registration side effects only.
 import io
 import sqlite3
 
-from flask import Response, abort, flash, redirect, request, session, url_for
+from flask import Response, abort, flash, jsonify, redirect, request, session, url_for
 
 from constants import ALERT_TYPE_TITLES, CONTACT_LISTS, PERMISSIONS, ROLES
-from core import app, as_id, offer_undo, permission_required, undo_note
+from core import app, as_id, json_body, offer_undo, permission_required, undo_note
 from db import get_db, restore_deleted, soft_delete
 from services import stages as stage_ops
 from security import safe_csv_writer, valid_email
@@ -782,3 +782,30 @@ def settings_alerts():
     audit_log("update_alert_settings")
     flash("Alert settings updated")
     return redirect(url_for("settings"))
+
+
+@app.route("/api/settings/outbox")
+@permission_required("manage_settings")
+def api_settings_outbox():
+    """R4: queue counts and latest given-up delivery failures (no bodies or secrets)."""
+    from services import outbox
+    return jsonify(outbox.summary())
+
+
+@app.route("/api/settings/outbox/retry", methods=["POST"])
+@permission_required("manage_settings")
+def api_settings_outbox_retry():
+    """R4: requeue one or all given-up outbox rows."""
+    from services import outbox
+    body = json_body()
+    raw_id = body.get("id")
+    row_id = None
+    if raw_id is not None:
+        row_id = as_id(raw_id)
+        if not row_id:
+            return jsonify(error="Unknown message"), 400
+    n = outbox.retry(get_db(), row_id=row_id)
+    if row_id is not None and not n:
+        return jsonify(error="That message is not waiting to be retried"), 404
+    audit_log("retry_outbox", "outbox", row_id, None, f"requeued {n} message(s)")
+    return jsonify(ok=True, retried=n)

@@ -120,6 +120,65 @@ def drain(db=None, limit=50, stop=None):
     return taken
 
 
+def _preview(kind, raw_payload):
+    try:
+        p = json.loads(raw_payload)
+    except ValueError:
+        return {"to": "?", "subject": "(unreadable payload)"}
+    to = p.get("to") or ("channel" if kind == "teams" else "?")
+    subject = (p.get("subject") or p.get("title") or "")[:160]
+    return {"to": str(to)[:160], "subject": subject}
+
+
+def summary(db=None, limit=50):
+    """Queue counts and the latest given-up failures (no bodies, attachments, or tokens)."""
+    db = db or get_db()
+    row = db.execute(
+        "SELECT "
+        "  COALESCE(SUM(CASE WHEN sent_at IS NULL AND kind != 'held' AND next_try_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS pending, "
+        "  COALESCE(SUM(CASE WHEN sent_at IS NULL AND kind = 'held' THEN 1 ELSE 0 END), 0) AS held, "
+        "  COALESCE(SUM(CASE WHEN sent_at IS NULL AND kind != 'held' AND next_try_at IS NULL THEN 1 ELSE 0 END), 0) AS failed "
+        "FROM outbox"
+    ).fetchone()
+    failures = []
+    for r in db.execute(
+        "SELECT id, kind, payload, attempts, last_error, created_at FROM outbox "
+        "WHERE sent_at IS NULL AND kind != 'held' AND next_try_at IS NULL ORDER BY id DESC LIMIT ?",
+        (limit,),
+    ):
+        meta = _preview(r["kind"], r["payload"])
+        failures.append({
+            "id": r["id"],
+            "kind": r["kind"],
+            "to": meta["to"],
+            "subject": meta["subject"],
+            "attempts": r["attempts"],
+            "last_error": r["last_error"],
+            "created_at": r["created_at"],
+        })
+    return {"pending": row["pending"], "held": row["held"], "failed": row["failed"], "failures": failures}
+
+
+def retry(db=None, row_id=None):
+    """Put one (or every) given-up outbox row back in the queue with fresh attempts. Returns rows queued."""
+    db = db or get_db()
+    now = datetime.utcnow().isoformat()
+    if row_id is not None:
+        n = db.execute(
+            "UPDATE outbox SET next_try_at = ?, attempts = 0, last_error = NULL "
+            "WHERE id = ? AND sent_at IS NULL AND kind != 'held' AND next_try_at IS NULL",
+            (now, row_id),
+        ).rowcount
+    else:
+        n = db.execute(
+            "UPDATE outbox SET next_try_at = ?, attempts = 0, last_error = NULL "
+            "WHERE sent_at IS NULL AND kind != 'held' AND next_try_at IS NULL",
+            (now,),
+        ).rowcount
+    db.commit()
+    return n
+
+
 def trim(db=None):
     """Sent rows, and rows given up on longer ago than read notifications are
     kept (Settings › Retention). Nightly (scheduler housekeeping)."""

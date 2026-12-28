@@ -768,5 +768,53 @@ class TestModulesListedTestCase(unittest.TestCase):
             self.assertEqual(missing, [], f"{where} does not run {missing}")
 
 
+class GoldenSchemaTestCase(unittest.TestCase):
+    """Q6: the live schema (tables, columns, indexes) matches tests/golden_schema.json.
+    Any schema change must bump db.SCHEMA_VERSION and regenerate:
+        ODIN_WRITE_SCHEMA=1 venv/bin/python -m unittest test_v18_meta.GoldenSchemaTestCase
+    """
+
+    GOLDEN = os.path.join(HERE, "tests", "golden_schema.json")
+
+    def _snapshot(self):
+        import tempfile
+        import db as db_module
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "fresh.db")
+            with patch.object(db_module, "DB_PATH", path), patch.object(db_module, "DATA_DIR", tmp):
+                db_module.init_db()
+            con = sqlite3.connect(path)
+            try:
+                tables = {}
+                for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"):
+                    cols = [[r[1], r[2], r[3], r[5]] for r in con.execute(f'PRAGMA table_info("{t}")')]
+                    tables[t] = cols
+                indexes = {}
+                for (iname, tbl) in con.execute("SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name"):
+                    cols = [r[2] for r in con.execute(f'PRAGMA index_info("{iname}")')]
+                    indexes[iname] = [tbl, cols]
+                return {"schema_version": db_module.SCHEMA_VERSION, "tables": tables, "indexes": indexes}
+            finally:
+                con.close()
+
+    def test_schema_matches_golden_snapshot(self):
+        current = self._snapshot()
+        if os.environ.get("ODIN_WRITE_SCHEMA"):
+            os.makedirs(os.path.dirname(self.GOLDEN), exist_ok=True)
+            with open(self.GOLDEN, "w") as fh:
+                json.dump(current, fh, indent=2, sort_keys=True)
+                fh.write("\n")
+            self.skipTest(f"golden schema written: {len(current['tables'])} tables, {len(current['indexes'])} indexes")
+        with open(self.GOLDEN) as fh:
+            golden = json.load(fh)
+        shape_changed = current["tables"] != golden["tables"] or current["indexes"] != golden["indexes"]
+        if shape_changed:
+            msg = "database schema changed; bump db.SCHEMA_VERSION (if unreleased) and regenerate:\n  ODIN_WRITE_SCHEMA=1 venv/bin/python -m unittest test_v18_meta.GoldenSchemaTestCase"
+            self.assertNotEqual(current["schema_version"], golden["schema_version"], "Schema shape changed WITHOUT bumping db.SCHEMA_VERSION! " + msg)
+            self.fail(msg)
+        self.assertEqual(current["schema_version"], golden["schema_version"])
+
+
 if __name__ == "__main__":
     unittest.main()

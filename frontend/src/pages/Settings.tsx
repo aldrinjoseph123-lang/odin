@@ -23,6 +23,7 @@ import { isDark } from "@/lib/theme"
 import { DocTemplates } from "@/components/DocTemplates"
 import { AISettings } from "@/components/AISettings"
 import { SlaCheck } from "@/components/SlaCheck"
+import { OutboxPanel } from "@/components/OutboxPanel"
 import { FieldsEditor } from "@/components/FieldsEditor"
 import { IntakeSettings } from "@/components/IntakeSettings"
 import { useUnsavedGuard } from "@/lib/useUnsavedGuard"
@@ -174,6 +175,7 @@ function SettingsSection({ section }: { section: string }) {
             <TestButton path="/settings/integrations/test-teams" label="Send test Teams message" busy={busy} blocked={notConnected} />
           </div>
         )}
+        {section === "notifications" && <OutboxPanel />}
         {section === "integrations" && (
           <>
             <Microsoft key={`${data.m365.azure_app.client_id ?? ""}|${data.m365.azure_app.tenant_id ?? ""}|${data.m365.oauth_client_configured}`} data={data} busy={busy} send={send} teamId={teamId} onTeam={setTeamId} />

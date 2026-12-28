@@ -349,6 +349,51 @@ class LimitsTestCase(OpsBase):
             self.assertEqual(extract_isolated(path, "txt"), ("", "took more than 60 seconds to read"))
 
 
+class OutboxDeliveryTestCase(OpsBase):
+    """R4: admins see pending/held/given-up outbox counts and last failures (without bodies), and can retry."""
+
+    def test_admin_views_failures_without_body_and_retries(self):
+        import json
+        admin, _ = self._api_client()
+        self._make_user("mem", "Member")
+        mem, _ = self._api_client("mem", STRONG_PASSWORD)
+        self.assertEqual(mem.get("/api/settings/outbox").status_code, 403)
+        self.assertEqual(mem.post("/api/settings/outbox/retry", json={}).status_code, 403)
+        now = datetime.utcnow().isoformat()
+        payload = json.dumps({"to": "boss@corp.example", "subject": "Approval needed", "html": "<p>secret-body</p>"})
+        self.sql("INSERT INTO outbox (kind, payload, attempts, next_try_at, last_error, created_at) VALUES ('mail', ?, 8, NULL, 'SMTP 550', ?)", payload, now)
+        self.sql("INSERT INTO outbox (kind, payload, attempts, next_try_at, created_at) VALUES ('mail', ?, 0, ?, ?)", payload, now, now)
+        self.sql("INSERT INTO outbox (kind, payload, attempts, next_try_at, created_at) VALUES ('held', ?, 0, NULL, ?)", payload, now)
+        data = admin.get("/api/settings/outbox").get_json()
+        self.assertEqual((data["pending"], data["held"], data["failed"]), (1, 1, 1))
+        self.assertEqual(len(data["failures"]), 1)
+        f = data["failures"][0]
+        self.assertEqual(f["to"], "boss@corp.example")
+        self.assertEqual(f["subject"], "Approval needed")
+        self.assertEqual(f["last_error"], "SMTP 550")
+        self.assertNotIn("secret-body", json.dumps(data))
+        r = admin.post("/api/settings/outbox/retry", json={"id": f["id"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json(), {"ok": True, "retried": 1})
+        after = admin.get("/api/settings/outbox").get_json()
+        self.assertEqual((after["pending"], after["failed"]), (2, 0))
+        self.assertEqual(admin.post("/api/settings/outbox/retry", json={"id": f["id"]}).status_code, 404)
+
+
+class AccessLogTestCase(OpsBase):
+    """R6: every non-static/healthz request logs method, route, status, ms, and user with secret paths redacted."""
+
+    def test_access_log_records_summary_and_redacts_secret_paths(self):
+        c = app_module.app.test_client()
+        with self.assertLogs("odin.access", "INFO") as logs:
+            c.get("/feeds/calendar/super-secret-token.ics")
+        joined = "\n".join(logs.output)
+        self.assertIn("GET ", joined)
+        self.assertIn("status=", joined)
+        self.assertIn("ms=", joined)
+        self.assertNotIn("super-secret-token", joined)
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()
