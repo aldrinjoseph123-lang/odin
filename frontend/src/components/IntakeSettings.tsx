@@ -82,13 +82,14 @@ function Tokens({ d, busy, act }: { d: IntakeSettingsData; busy: boolean; act: A
             <thead><tr>{["Source", "Made", "Last used", "Expires", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
             <tbody>
               {d.tokens.map((t) => {
-                const dead = !!t.revoked_at || t.expires_at < now
+                const expired = Date.parse(/Z$|[+-]\d\d:\d\d$/.test(t.expires_at) ? t.expires_at : `${t.expires_at}Z`) < Date.parse(/Z$|[+-]\d\d:\d\d$/.test(now) ? now : `${now}Z`)
+                const dead = !!t.revoked_at || expired
                 return (
                   <tr key={t.id} className={cn("border-t border-border", dead && "text-muted-foreground")}>
                     <td className={cn(td, "font-medium")}>{t.name}</td>
                     <td className={cn(td, "whitespace-nowrap")}><Ago iso={t.created_at} /> · {t.created_by}</td>
                     <td className={cn(td, "whitespace-nowrap")}>{t.last_used_at ? <Ago iso={t.last_used_at} /> : "never"}</td>
-                    <td className={cn(td, "whitespace-nowrap")}>{t.revoked_at ? "revoked" : t.expires_at < now ? "expired" : fmtDateY(t.expires_at)}</td>
+                    <td className={cn(td, "whitespace-nowrap")}>{t.revoked_at ? "revoked" : expired ? "expired" : fmtDateY(t.expires_at)}</td>
                     <td className={cn(td, "whitespace-nowrap text-right")}>{!t.revoked_at && (<>
                       <Button size="sm" variant="ghost" disabled={busy} aria-label={`Renew ${t.name}`}
                         onClick={() => void act(async () => { await postForm(`/settings/api-tokens/${t.id}/renew`); toast(`Renewed ${t.name} for ${String(days)} days.`) })}>Renew</Button>

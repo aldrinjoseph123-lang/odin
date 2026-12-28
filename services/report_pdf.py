@@ -427,7 +427,7 @@ def _roadmap(doc, rows, today):
         c.rect(LEFT, mid - 2.5, 5, 5, fill=strong)
         c.text(LEFT + 9, y + 3.5, c.fit(f"{r['name']}", 8, label_w - 14), 8, False, INK)
         c.line(track_x, y + row_h, RIGHT, y + row_h, FAINT, 0.5)
-        s, f = iso_date(r["start"]), iso_date(r["forecast"]) or iso_date(today)
+        s, f = iso_date(r["start"]) or iso_date(today), iso_date(r["forecast"]) or iso_date(today)
         now = min(max(iso_date(today), s), f)
         c.rect(x(s), mid - 3, max(2, x(now) - x(s)), 6, fill=strong)
         if f > now:

@@ -1,4 +1,4 @@
-import { Fragment, Suspense, useEffect, useState } from "react"
+import { Fragment, Suspense, useEffect, useRef, useState } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import AppShell from "@/components/AppShell"
 import { SettingsLayout } from "@/components/SettingsLayout"
@@ -58,7 +58,9 @@ function updated() {
 // Strangler router: only ported pages are listed. Anything else is a Jinja
 // page, so hand the URL back to Flask with a real navigation.
 function HandOffToFlask() {
-  window.location.replace(window.location.pathname + window.location.search)
+  useEffect(() => {
+    window.location.replace(window.location.pathname + window.location.search)
+  }, [])
   return null
 }
 
@@ -69,13 +71,18 @@ function Protected({ children }: { children: (user: User) => React.ReactNode }) 
   const [messages, setMessages] = useState<string[]>([])
   const [schedulerStale, setSchedulerStale] = useState<number | undefined>(undefined)
   const [failed, setFailed] = useState(false)
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const searchRef = useRef(search)
+  useEffect(() => { searchRef.current = search }, [search])
   useEffect(() => {
     // every navigation re-checks the session (it may have ended); a filter
     // change in the query does not (review P3-35). The user object is only
     // replaced when it changed, so the page does not re-render.
+    let cancelled = false
+    const target = pathname + searchRef.current
     session().then((s) => {
-      if (!s.user) window.location.assign(`/login?next=${encodeURIComponent(pathname + window.location.search)}`)
+      if (cancelled) return
+      if (!s.user) window.location.assign(`/login?next=${encodeURIComponent(target)}`)
       else if ((s.user.must_change_password || s.user.must_enroll_mfa) && pathname !== "/account") window.location.assign("/account")
       else {
         const next = s.user
@@ -88,7 +95,8 @@ function Protected({ children }: { children: (user: User) => React.ReactNode }) 
         setSchedulerStale(s.scheduler_stale_minutes)
         if (s.messages?.length) setMessages(s.messages)
       }
-    }).catch(() => setFailed(true))   // a page already shown keeps showing; a first load says so
+    }).catch(() => { if (!cancelled) setFailed(true) })   // a page already shown keeps showing; a first load says so
+    return () => { cancelled = true }
   }, [pathname])
   if (!user && failed) return <main className="min-h-svh bg-background pt-8"><LoadError message="Odin is not answering just now (it may be restarting). Try again in a moment." /></main>
   if (!user) return null

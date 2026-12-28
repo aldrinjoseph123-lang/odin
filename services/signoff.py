@@ -394,7 +394,7 @@ def countersign(row, body, ip, agent):
     now = _now()
     db = get_db()
     done = db.execute("UPDATE signoffs SET status = 'countersigned', counter_name = ?, counter_title = ?, counter_signed_at = ?, counter_ip = ?, counter_agent = ?, "
-                      "counter_signature = ?, completed_at = ? WHERE id = ? AND status = 'signed'", (name, title, now, ip, (agent or "")[:300], signature, now, row["id"])).rowcount
+                      "counter_signature = ?, completed_at = ? WHERE id = ? AND status = 'signed' AND superseded_at IS NULL", (name, title, now, ip, (agent or "")[:300], signature, now, row["id"])).rowcount
     if not done:
         db.rollback()
         raise ValueError("This version is not waiting for our countersignature")
@@ -413,7 +413,7 @@ def reject(project, row, comment, author):
     now = _now()
     db = get_db()
     # only a version still waiting: never overwrite one signed meanwhile, and one issue per rejection (F-M4)
-    done = db.execute("UPDATE signoffs SET status = 'rejected', reject_comment = ?, rejected_at = ? WHERE id = ? AND status = 'sent'", (comment, now, row["id"])).rowcount
+    done = db.execute("UPDATE signoffs SET status = 'rejected', reject_comment = ?, rejected_at = ? WHERE id = ? AND status = 'sent' AND superseded_at IS NULL", (comment, now, row["id"])).rowcount
     if not done:
         db.rollback()
         raise ValueError("This version is not waiting for a signature")
@@ -435,7 +435,7 @@ def withdraw(row):
     if row["status"] not in OPEN:
         raise ValueError("Only a version waiting for signatures can be withdrawn")
     db = get_db()
-    if not db.execute("UPDATE signoffs SET status = 'withdrawn' WHERE id = ? AND status IN ('sent', 'signed')", (row["id"],)).rowcount:
+    if not db.execute("UPDATE signoffs SET status = 'withdrawn' WHERE id = ? AND status IN ('sent', 'signed') AND superseded_at IS NULL", (row["id"],)).rowcount:
         raise ValueError("Only a version waiting for signatures can be withdrawn")
     touch_project(db, row["project_id"])
     db.commit()
@@ -448,7 +448,7 @@ def record_upload(row, document_id, name, title, signed_on):
     now = _now()
     db = get_db()
     if not db.execute("UPDATE signoffs SET status = 'uploaded', document_id = ?, signer_name = COALESCE(signer_name, ?), signer_title = COALESCE(signer_title, ?), "
-                      "signed_at = COALESCE(signed_at, ?), completed_at = ? WHERE id = ? AND status IN ('sent', 'signed')",
+                      "signed_at = COALESCE(signed_at, ?), completed_at = ? WHERE id = ? AND status IN ('sent', 'signed') AND superseded_at IS NULL",
                       (document_id, name, title, signed_on, now, row["id"])).rowcount:
         raise ValueError("Upload the signed copy of a version that is waiting for signatures")
     touch_project(db, row["project_id"])

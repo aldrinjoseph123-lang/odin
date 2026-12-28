@@ -393,18 +393,48 @@ def md_escape(text):
     return re.sub(r"(?m)^(\s*\d+)\.", r"\1\\.", text)                    # …or a numbered one
 
 
+def _webhook_url_problem(url):
+    """Return an error string if a Teams webhook URL is unsafe to POST to (SSRF guard)."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+    p = urlparse(url or "")
+    if p.scheme != "https" or not p.hostname or p.username or p.password:
+        return "webhook URL must be an https:// address without credentials"
+    try:
+        addrs = {a[4][0] for a in socket.getaddrinfo(p.hostname, p.port or 443, type=socket.SOCK_STREAM)}
+    except OSError as exc:
+        return f"webhook host could not be resolved: {exc}"
+    if not addrs:
+        return "webhook host did not resolve"
+    for raw in addrs:
+        ip = ipaddress.ip_address(raw.split("%")[0])
+        if getattr(ip, "ipv4_mapped", None) is not None:
+            ip = ip.ipv4_mapped
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved:
+            return "webhook URL must resolve to a public address"
+    return None
+
+
 def post_teams_webhook(url, title, lines, link=None):
     """Post an Adaptive Card to a Teams Workflows webhook ("Post to a channel
     when a webhook request is received"). The old Office 365 connector
     webhooks were retired in 2026; Workflows accepts this message shape.
     Returns (ok, error); never raises."""
+    if problem := _webhook_url_problem(url):
+        return False, problem
     body = [{"type": "TextBlock", "text": md_escape(title), "weight": "Bolder", "size": "Medium", "wrap": True}]
     body += [{"type": "TextBlock", "text": md_escape(line), "wrap": True, "spacing": "Small"} for line in lines]
     card = {"type": "AdaptiveCard", "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "version": "1.4", "body": body,
             **({"actions": [{"type": "Action.OpenUrl", "title": "Open in Odin", "url": link}]} if link else {})}
     try:
-        resp = requests.post(url, json={"type": "message", "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "content": card}]}, timeout=15)
-        return (resp.status_code < 400), (None if resp.status_code < 400 else f"webhook answered {resp.status_code}")
+        resp = requests.post(
+            url,
+            json={"type": "message", "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "content": card}]},
+            timeout=15,
+            allow_redirects=False,
+        )
+        return (200 <= resp.status_code < 300), (None if 200 <= resp.status_code < 300 else f"webhook answered {resp.status_code}")
     except Exception as exc:  # noqa: BLE001
         return False, f"webhook failed: {exc}"
 

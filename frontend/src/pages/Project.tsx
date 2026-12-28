@@ -53,7 +53,11 @@ export default function Project({ user }: { user: User }) {
   const [planRefresh, setPlanRefresh] = useState(0)   // a RAID change or a stage move moves the plan and the health
   const stageSeen = useRef<string | null>(null)
   const [health, setHealth] = useState<PlanData["health"] | null>(null)
-  useEffect(() => { plan(id).then((p) => setHealth(p.health)).catch(() => setHealth(null)) }, [id, planRefresh])
+  useEffect(() => {
+    let cancelled = false
+    plan(id).then((p) => { if (!cancelled) setHealth(p.health) }).catch(() => { if (!cancelled) setHealth(null) })
+    return () => { cancelled = true }
+  }, [id, planRefresh])
   const [adding, setAdding] = useState(false)
   const [editStages, setEditStages] = useState(false)
   const [allNotes, setAllNotes] = useState(false)

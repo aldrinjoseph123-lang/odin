@@ -127,7 +127,7 @@ POLICIES = {
                       label="Send email as", help="An alias of the connected Microsoft 365 mailbox (e.g. odin-pms@company.com), so people can tell the mail comes from Odin when the mailbox is shared with other systems. Blank: the mailbox's own address. Exchange must allow sending from aliases (SendFromAliasEnabled); if Microsoft refuses the alias, Odin sends from the mailbox and tells the admins."),
     # secret: the address is the channel's bearer key (sig=), so it is sealed at rest, never sent
     # back to the page and audited only as set or cleared, like the AI key (test round P2-9)
-    "teams_webhook_url": dict(area="notifications", kind="url", default="", max=500, query=True, secret=True,
+    "teams_webhook_url": dict(area="notifications", kind="url", default="", max=500, query=True, secret=True, public_https=True,
                               label="Teams Workflows webhook", help="From a Teams channel: Workflows › \"Post to a channel when a webhook request is received\". Stage changes, decisions and the weekly report are posted here too. Blank: channel posts only."),
     # Resend carries sign-in mail only (16 Oct 2026, the user's call): links, resets, confirmations, invites
     "resend_enabled": dict(area="notifications", kind="bool", default=False,
@@ -308,15 +308,15 @@ def _timezones():
     return frozenset(available_timezones())
 
 
-def _choices(entry):
+def _choices(entry, db=None):
     c = entry.get("choices")
     if c == "timezones":
         return sorted(_timezones())
     if c == "templates":
-        return [str(r["id"]) for r in get_db().execute("SELECT id FROM stage_templates ORDER BY id")]
+        return [str(r["id"]) for r in (db or get_db()).execute("SELECT id FROM stage_templates ORDER BY id")]
     if c == "users":   # who can be a project manager: active staff who may move stages
         from core import role_has_permission
-        return [str(r["id"]) for r in get_db().execute("SELECT id, role FROM users WHERE active = 1 AND kind = 'internal' ORDER BY name")
+        return [str(r["id"]) for r in (db or get_db()).execute("SELECT id, role FROM users WHERE active = 1 AND kind = 'internal' ORDER BY name")
                 if role_has_permission(r["role"], "edit_project_stage")]
     return list(c or ())
 
@@ -326,7 +326,7 @@ _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _HOST = rf"{_LABEL}(?:\.{_LABEL})*"
 
 
-def _parse(entry, raw):
+def _parse(entry, raw, db=None):
     """Typed value from a stored/posted string, or raise ValueError."""
     kind = entry["kind"]
     if kind == "int":
@@ -341,7 +341,7 @@ def _parse(entry, raw):
         return str(raw) in ("1", "on", "true", "True")
     if kind == "multi":
         picked = [p for p in str(raw).split(",") if p]
-        allowed = _choices(entry)
+        allowed = _choices(entry, db)
         if any(p not in allowed for p in picked):
             raise ValueError("pick from the list")
         if entry.get("nonempty") and not picked:
@@ -355,6 +355,23 @@ def _parse(entry, raw):
         query = r"(\?[A-Za-z0-9_.~%&=+,;:@/-]*)?" if entry.get("query") else ""   # a webhook's ?api-version=…&sig=…
         if v and (len(v) > entry["max"] or not re.fullmatch(rf"https?://{_HOST}(:[0-9]{{1,5}})?(/[A-Za-z0-9_./%~-]*)?{query}", v)):
             raise ValueError("a web address like https://odin.example.com")
+        if v and entry.get("public_https"):
+            import ipaddress
+            from urllib.parse import urlparse
+            parsed = urlparse(v)
+            if parsed.scheme != "https":
+                raise ValueError("an https:// web address")
+            host = (parsed.hostname or "").lower()
+            if host == "localhost" or host.endswith(".localhost"):
+                raise ValueError("a public https:// web address")
+            try:
+                ip = ipaddress.ip_address(host)
+            except ValueError:
+                ip = None
+            if ip is not None:
+                ip = getattr(ip, "ipv4_mapped", None) or ip
+                if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved:
+                    raise ValueError("a public https:// web address")
         return v
     if kind == "emails":
         parts = sorted({p.lower() for p in re.split(r"[\s,;]+", v) if p})
@@ -386,7 +403,7 @@ def _parse(entry, raw):
             ip_networks(v)
         return v
     if kind == "choice":
-        allowed = _timezones() if entry["choices"] == "timezones" else _choices(entry)
+        allowed = _timezones() if entry["choices"] == "timezones" else _choices(entry, db)
         if v not in allowed and not (entry["choices"] in ("templates", "users") and v == ""):   # "" = the first template
             raise ValueError("pick from the list")
         return v
@@ -406,9 +423,9 @@ def ip_networks(value):
     return out
 
 
-def _default(entry):
+def _default(entry, db=None):
     d = entry["default"]
-    return _parse(entry, d) if entry["kind"] in ("multi", "domains", "emails") else d
+    return _parse(entry, d, db) if entry["kind"] in ("multi", "domains", "emails") else d
 
 
 def _stored(db=None):
@@ -429,11 +446,11 @@ def policy(key, db=None):
         from services.sealed import unseal
         raw = unseal(raw)   # a value saved before sealing reads as it is, and is sealed at its next save
     if raw is None:
-        return _default(entry)
+        return _default(entry, db)
     try:
-        return _parse(entry, raw)
+        return _parse(entry, raw, db)
     except ValueError:
-        return _default(entry)
+        return _default(entry, db)
 
 
 # The settings page draws each area as small titled cards, each with its own

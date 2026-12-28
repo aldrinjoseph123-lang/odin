@@ -118,7 +118,7 @@ def restore_test(zip_path):
     inside and list any document it names that is not in the archive (a
     warning: the backup is still good)."""
     try:
-        with zipfile.ZipFile(zip_path) as zf, tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(zip_path) as zf, tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(zip_path))) as tmp:
             bad = zf.testzip()
             if bad:
                 return False, f"corrupt entry {bad}"
@@ -277,7 +277,7 @@ def _run_backup(trigger, actor, local_only):
             if name.startswith(PARTIAL):
                 os.remove(os.path.join(_backup_dir(), name))
         _room(con)
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(dir=_backup_dir()) as tmp:
             snapshot = _snapshot(tmp)
             manifest = _manifest(snapshot)
             # created 0600 (never world-readable, whatever the umask): it carries guest tokens and every document;

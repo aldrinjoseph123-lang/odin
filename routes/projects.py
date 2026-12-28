@@ -411,10 +411,11 @@ def project_new():
     set_project_manager(db, project_id, lead_id, session["user_id"])
     team = request.form.getlist("team_user_ids") + ([str(session["user_id"])] if lead_id != session["user_id"] else [])
     for raw in team:
-        if raw.isdigit() and int(raw) != lead_id and db.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND kind = 'internal' AND role != 'Viewer'", (raw,)).fetchone():
+        uid = as_id(raw)
+        if uid and uid != lead_id and db.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND kind = 'internal' AND role != 'Viewer'", (uid,)).fetchone():
             db.execute(
                 "INSERT OR IGNORE INTO project_participants (project_id, user_id, role, added_by, added_at) VALUES (?, ?, 'Coordinator', ?, ?)",
-                (project_id, int(raw), session["user_id"], now),
+                (project_id, uid, session["user_id"], now),
             )
     # the template's tasks, once the team that takes them is known
     template_tasks.instantiate(db, template["id"], project_id, session["user_name"])
@@ -1017,14 +1018,16 @@ def project_delete(project_id):
         try:
             reason = text_field(request.form.get("reason"), 1000, "Reason", multiline=True)
         except ValueError as e:
-            reason = ""
             flash(str(e), "error")
+            return redirect(url_for("project_detail", project_id=project_id))
         if len(reason) < 10:
             flash("Give a reason: this rollout is signed off.", "error")
             return redirect(url_for("project_detail", project_id=project_id))
         from services.retention import keep_evidence
         kept = keep_evidence(project, signed, session, reason)
-    soft_delete("projects", project_id)
+    if not soft_delete("projects", project_id, commit=False):
+        db.rollback()
+        abort(404)
     # its documents carry the project's own stamp, so undo brings back these
     # and not ones deleted on their own before (test report B4)
     db.execute("UPDATE documents SET deleted_at = (SELECT deleted_at FROM projects WHERE id = ?) WHERE project_id = ? AND deleted_at IS NULL",

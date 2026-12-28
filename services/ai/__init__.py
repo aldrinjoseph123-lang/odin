@@ -145,7 +145,7 @@ def run(feature, inputs, cfg=None, log=None):
     log = {"feature": feature.key, **(log or {})}
     tokens = min(feature.max_tokens, MAX_REPLY_TOKENS)
     parts = feature.chunks(inputs) if feature.chunks else [inputs]
-    outs, seconds = [], 0.0
+    outs, seconds, meta = [], 0.0, {"model": cfg["model"], "seconds": 0.0, "usage": {}}
     for part in parts:
         msgs = messages_for(feature, part)
         try:

@@ -608,7 +608,7 @@ function Microsoft({ data, busy, send, teamId, onTeam }: { data: SettingsData; b
             <button type="button" aria-disabled={busy || undefined} onClick={() => send("/integrations/disconnect", {}, "Disconnect Microsoft 365? Notifications, mirroring and backup stop until you reconnect.")} className="ml-2 text-[12px] text-destructive hover:underline aria-disabled:opacity-40">Disconnect</button></p>
           {m.teams_error && <p className="text-[13px] text-destructive">Could not load teams: {m.teams_error}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <select value={teamId} onChange={(e) => onTeam(e.target.value)} aria-label="Microsoft Teams team" className={fieldAuto}>
+            <select value={teamId} onChange={(e) => { setChannelId(""); onTeam(e.target.value) }} aria-label="Microsoft Teams team" className={fieldAuto}>
               <option value="">Choose a team…</option>{m.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
             {teamId && (

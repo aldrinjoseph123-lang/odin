@@ -159,7 +159,7 @@ def form_items(form):
     return {k[6:]: v for k, v in form.items() if k.startswith("field_")}
 
 
-def save(db, project_id, values):
+def save(db, project_id, values, fire_rules=True):
     """Write the values; returns the changes as "Name: old → new" for the audit
     row (nothing when nothing changed). The caller commits."""
     defs = {f["id"]: f for f in definitions(db=db)}
@@ -174,7 +174,7 @@ def save(db, project_id, values):
             db.execute("INSERT INTO project_field_values (project_id, field_id, value) VALUES (?, ?, ?) "
                        "ON CONFLICT(project_id, field_id) DO UPDATE SET value = excluded.value", (project_id, fid, value))
         changes.append(f"{defs[fid]['name']}: {old.get(fid) or '—'} → {value or '—'}")
-        if value is not None:   # automations (services/rules.py): in a request they wait for its end, after the caller commits
+        if value is not None and fire_rules:   # automations (services/rules.py): in a request they wait for its end, after the caller commits
             from services import rules
             rules.fire("field_set", project_id, {"field_id": fid, "value": value})
     return changes

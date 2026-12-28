@@ -97,12 +97,16 @@ def intake_edit(project_id):
         return redirect(back)
     changes = [f"{c}: {project[c] or '—'} → {v or '—'}" for c, v in new.items() if (project[c] or None) != v]
     db = get_db()
-    if changes and not db.execute(f"UPDATE projects SET {', '.join(f'{c} = ?' for c in new)}, updated_at = ? WHERE id = ? AND intake_pending = 1",   # columns from EDITABLE only
-                                  (*new.values(), datetime.utcnow().isoformat(), project_id)).rowcount:
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+    if not db.execute(
+        f"UPDATE projects SET {''.join(f'{c} = ?, ' for c in new)}updated_at = ? WHERE id = ? AND intake_pending = 1",   # columns from EDITABLE only
+        (*new.values(), datetime.utcnow().isoformat(), project_id),
+    ).rowcount:
         db.rollback()
         flash("That rollout was confirmed a moment ago; edit it as any rollout", "error")
         return redirect(back)
-    changes += custom_fields.save(db, project_id, field_values)
+    changes += custom_fields.save(db, project_id, field_values, fire_rules=False)
     db.commit()
     if not changes:
         flash("Nothing changed")

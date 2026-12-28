@@ -26,7 +26,7 @@ def _clean(details):
     return details if len(details) <= DETAILS_MAX else details[:DETAILS_MAX - 1] + "…"
 
 
-def audit_log(action, resource_type=None, resource_id=None, resource_name=None, details=None, actor=None, db=None):
+def audit_log(action, resource_type=None, resource_id=None, resource_name=None, details=None, actor=None, db=None, commit=True):
     """Log action to audit trail.
 
     `actor` overrides the session username for events that happen without a
@@ -44,4 +44,5 @@ def audit_log(action, resource_type=None, resource_id=None, resource_name=None, 
         "INSERT INTO audit_logs (user_id, username, action, resource_type, resource_id, resource_name, details, timestamp, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (user_id, username, action, resource_type, resource_id, resource_name, _clean(details), timestamp, ip_address),
     )
-    db.commit()
+    if commit:
+        db.commit()

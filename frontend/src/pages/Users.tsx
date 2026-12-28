@@ -224,6 +224,14 @@ function Manage({ u, self, microsoftOnly, minPassword, capacityDefault, colleagu
   const [problem, setProblem] = useState<string | null>(null)
   const [hours, setHours] = useState(u.capacity_hours == null ? "" : String(u.capacity_hours))
   const [handing, setHanding] = useState(false)
+  useEffect(() => {
+    if (open) {
+      setEmail(u.email ?? "")
+      setHours(u.capacity_hours == null ? "" : String(u.capacity_hours))
+      setPw("")
+      setProblem(null)
+    }
+  }, [open, u.id, u.email, u.capacity_hours])
   const holds = u.holds.tasks + u.holds.rollouts + u.holds.raid
   const act = (path: string, fields: Record<string, string>, confirmText?: string) => { setProblem(null); return send(path, fields, confirmText, setProblem) }
   const canReset = u.kind !== "external" && (!microsoftOnly || u.password_login)
@@ -346,6 +354,12 @@ function SignupLinksPanel() {
     } catch (x) { setErr(x instanceof ApiError ? x.message : "That did not work") } finally { setBusy(false) }
   }
   const open = d.links.filter((l) => l.state === "open")
+  async function revoke(fn: () => Promise<unknown>, fallback: string) {
+    setBusy(true); setErr(null)
+    try { await fn(); await load() }
+    catch (x) { setErr(x instanceof ApiError ? x.message : fallback) }
+    finally { setBusy(false) }
+  }
   return (
     <section className="panel p-4" aria-label="Sign-up links">
       <PanelTitle n={false} className="mb-1">Sign-up links</PanelTitle>
@@ -376,7 +390,7 @@ function SignupLinksPanel() {
             <li key={l.id} className="flex items-center gap-2 py-2">
               <span className="min-w-0 flex-1"><span className="block truncate font-medium" title={l.label}>{l.label}</span>
                 <span className="block truncate text-[12px] text-muted-foreground">{l.role}{l.project ? ` · ${l.project}` : ""} · {l.uses}/{l.max_uses} used · {l.state === "open" ? `until ${fmtWhen(l.expires_at)}` : l.state}</span></span>
-              {l.state === "open" && <Button size="sm" variant="ghost" className={danger} disabled={busy} onClick={async () => { if (await askConfirm(`Revoke the link for ${l.label}?`)) void revokeSignupLink(l.id).then(load).catch((x) => setErr(x instanceof ApiError ? x.message : "Could not revoke the link")) }}>Revoke</Button>}
+              {l.state === "open" && <Button size="sm" variant="ghost" className={danger} disabled={busy} onClick={async () => { if (await askConfirm(`Revoke the link for ${l.label}?`)) void revoke(() => revokeSignupLink(l.id), "Could not revoke the link") }}>Revoke</Button>}
             </li>
           ))}
         </ul>
@@ -384,7 +398,7 @@ function SignupLinksPanel() {
       {err && !d.enabled && <Notice bad className="mt-2">{err}</Notice>}
       {open.length === 0 && d.links.length > 0 && <p className="max-w-prose mt-2 text-[12px] text-muted-foreground">No open links.</p>}
       {open.length > 1 && <Button size="sm" variant="ghost" className={cn("mt-2", danger)} disabled={busy}
-        onClick={async () => { if (await askConfirm(`Revoke all ${open.length} open links? Anyone holding one can no longer sign up with it.`)) void revokeAllSignupLinks().then(load).catch((x) => setErr(x instanceof ApiError ? x.message : "Could not revoke the links")) }}>Revoke all open links</Button>}
+        onClick={async () => { if (await askConfirm(`Revoke all ${open.length} open links? Anyone holding one can no longer sign up with it.`)) void revoke(() => revokeAllSignupLinks(), "Could not revoke the links") }}>Revoke all open links</Button>}
     </section>
   )
 }

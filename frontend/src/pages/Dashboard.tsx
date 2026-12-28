@@ -758,12 +758,12 @@ export default function Dashboard({ user }: { user: User }) {
       if (stop || document.hidden || pending.current) return
       try {
         const { version: v } = await dashboardVersion()
-        if (version.current != null && v !== version.current) await load()
+        if (!stop && !pending.current && version.current != null && v !== version.current) await load()
       } catch { /* the next tick tries again */ }
     }
     const timer = setInterval(check, POLL_MS)
     document.addEventListener("visibilitychange", check)   // the tab coming back; focus as well asked twice (sim B2)
-    return () => { stop = true; clearInterval(timer); document.removeEventListener("visibilitychange", check) }
+    return () => { stop = true; window.clearTimeout(saveTimer.current); clearInterval(timer); document.removeEventListener("visibilitychange", check) }
   }, [load])
 
   if (error) return <LoadError message={error} />
@@ -777,9 +777,14 @@ export default function Dashboard({ user }: { user: User }) {
   // one door for every change: show it now, save it (debounced for typing), then a toast with Undo
   // where the eye is, not a line at the top of a long page (critique 10 Oct)
   const commit = (fn: (l: LayoutItem[]) => LayoutItem[], label = "Saved to your dashboard.", settle = 0, undoable = true) => {
-    const before = layout
-    const next = fn(layout)
-    setD((cur) => (cur ? { ...cur, layout: next, is_custom: true } : cur))
+    let before: LayoutItem[] = layout
+    let next: LayoutItem[] = layout
+    setD((cur) => {
+      if (!cur) return cur
+      before = cur.layout as LayoutItem[]
+      next = fn(before)
+      return { ...cur, layout: next, is_custom: true }
+    })
     window.clearTimeout(saveTimer.current)
     pending.current = true
     saveTimer.current = window.setTimeout(() => {

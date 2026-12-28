@@ -22,6 +22,7 @@ import { readPref } from "@/lib/usePref"
 import { settingsHome } from "@/lib/settingsMenu"
 import { clearDrafts } from "@/lib/drafts"
 import { WhatsNew } from "@/components/WhatsNew"
+import { toast } from "@/lib/toast"
 
 // White top bar, ink links, accent underline on the current section.
 type Item = { href: string; label: string; count?: number; match: (path: string) => boolean }
@@ -112,9 +113,13 @@ export default function AppShell({ user, children, messages = [], schedulerStale
   const items = all.filter((item) => user.kind !== "external" || ["Flow", "Rollouts"].includes(item.label))
   async function signOut() {
     await flushAppearance()   // a theme click still waiting to save
-    clearDrafts()
-    await logout()
-    window.location.assign("/login")
+    try {
+      await logout()
+      clearDrafts()
+      window.location.assign("/login")
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not sign out. Try again.", { tone: "bad" })
+    }
   }
   return (
     <div className="flex min-h-svh flex-col">

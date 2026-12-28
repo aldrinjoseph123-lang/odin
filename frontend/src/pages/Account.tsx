@@ -60,7 +60,7 @@ export default function Account({ user }: { user: User }) {
     accountMicrosoft().then(setMicrosoft).catch(() => setMicrosoft(null))
   }, [])
   // `form`: where a refusal shows (under that form); without it, a toast
-  async function send(path: string, fields: Record<string, string> | FormData, after?: () => void, form?: string) {
+  async function send(path: string, fields: Record<string, string> | FormData, after?: () => void, form?: string): Promise<boolean> {
     setBusy(true)
     if (form) setFieldError((e) => ({ ...e, [form]: "" }))
     try {
@@ -68,10 +68,12 @@ export default function Account({ user }: { user: User }) {
       { const said = r.messages.join(" "); if (said) toast(said) }
       await load(); after?.()
       // a forced password change done: the shell's gate lets the rest of the app open again
-      if (r.messages.includes("Password updated") && me?.must_change_password) window.location.assign("/board")
+      if (path === "/account/password" && me?.must_change_password) window.location.assign("/board")
+      return true
     } catch (e) {
       const m = e instanceof ApiError ? e.message : "That did not save"
       if (form) setFieldError((x) => ({ ...x, [form]: m })); else toast(m, { tone: "bad" })
+      return false
     } finally { setBusy(false) }
   }
   async function linkMicrosoft() {
@@ -92,12 +94,12 @@ export default function Account({ user }: { user: User }) {
         <section className="grid grid-cols-1 content-start gap-3 panel p-4">
           <PanelTitle className="mb-0" hint="yours, on every device you sign in on">Appearance</PanelTitle>
           {/* busy keeps the focus where it is: the handler ignores a press, nothing is disabled (P2-41) */}
-          <Segmented label="Theme" value={look.theme} full onChange={(t) => { if (busy || t === look.theme) return; applyTheme(t, look.accent); void send("/account/appearance", { theme: t, accent: look.accent }) }}
+          <Segmented label="Theme" value={look.theme} full onChange={(t) => { if (busy || t === look.theme) return; const prev = look; applyTheme(t, look.accent); void send("/account/appearance", { theme: t, accent: look.accent }).then((ok) => { if (!ok) applyTheme(prev.theme, prev.accent) }) }}
             options={THEMES.map((t) => ({ value: t, label: t === "system" ? "Follow the device" : t === "light" ? "Light" : "Dark" }))} />
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Accent colour" onKeyDown={arrows}>
             {ACCENTS.map((c) => (
               <button key={c.key} type="button" role="radio" aria-checked={look.accent === c.key} tabIndex={look.accent === c.key ? 0 : -1} aria-label={c.label} title={c.label} aria-disabled={busy || undefined}
-                onClick={() => { if (busy || c.key === look.accent) return; applyTheme(look.theme, c.key); void send("/account/appearance", { theme: look.theme, accent: c.key }) }}
+                onClick={() => { if (busy || c.key === look.accent) return; const prev = look; applyTheme(look.theme, c.key); void send("/account/appearance", { theme: look.theme, accent: c.key }).then((ok) => { if (!ok) applyTheme(prev.theme, prev.accent) }) }}
                 className={cn("h-7 w-7 rounded-full border-2 ring-1 ring-border ring-offset-1 ring-offset-background transition-transform", look.accent === c.key ? "scale-110 border-foreground" : "border-transparent hover:scale-105")}
                 style={{ background: c.swatch }} />
             ))}

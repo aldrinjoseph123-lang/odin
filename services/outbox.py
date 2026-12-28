@@ -85,6 +85,7 @@ def drain(db=None, limit=50, stop=None):
     for r in rows:
         if stop and stop():
             break
+        now = datetime.utcnow()
         taken += 1
         # claim it first: a second drain (a cron --once beside the service) leaves it alone,
         # and a crash mid-send tries it again ten minutes later

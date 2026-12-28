@@ -547,10 +547,20 @@ def scan(alerts, today=None):
                 on = seen.get(p["id"])
                 if on is None:
                     entered, sla = local_date(p["stage_entered_at"], db), sla_by_stage(stages.get(p["id"]) or []).get(p["stage"])
-                    on = workdays.add(entered, sla, cal).isoformat() if entered and sla else today.isoformat()
+                    if not (entered and sla):
+                        continue
+                    on = workdays.add(entered, sla, cal).isoformat()
                 if on >= floor and on >= armed["stage_sla_breached"]:
+                    ev_key = f"sla:{p['stage']}:{p['stage_entered_at']}"
+                    pending = db.execute(
+                        "SELECT 1 FROM rules r WHERE r.event = 'stage_sla_breached' AND r.paused = 0 "
+                        "AND NOT EXISTS (SELECT 1 FROM rule_runs rr WHERE rr.rule_id = r.id AND rr.event_key = ?) LIMIT 1",
+                        (ev_key,),
+                    ).fetchone()
+                    if not pending:
+                        continue
                     budget -= 1
-                    fire("stage_sla_breached", p["id"], {"stage": p["stage"], "on": on}, key=f"sla:{p['stage']}:{p['stage_entered_at']}")
+                    fire("stage_sla_breached", p["id"], {"stage": p["stage"], "on": on}, key=ev_key)
 
         def since(event):
             """The earliest due day that can still fire: late from the next day, so one day before the earliest armed day."""

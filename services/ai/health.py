@@ -155,11 +155,14 @@ def validate_all(db, run_id=None):
         ok = out.get("echo") == 7
         _record(db, run_id, "smoke", "passed" if ok else "failed", seconds=meta["seconds"], output=out, model=meta["model"], fp=fp,
                 detail=None if ok else "answered in the right form but with the wrong content")
-        _put(db, STATUS_SETTING, json.dumps({**{k: v for k, v in status(db).items() if k not in STALE_KEYS}, "seconds": meta["seconds"]}))
+        _put(db, STATUS_SETTING, json.dumps({**{k: v for k, v in status(db).items() if k not in STALE_KEYS}, "checked_at": _now(), "seconds": meta["seconds"]}))
     except AIError as exc:
         _record(db, run_id, "smoke", "failed", detail=exc.reason, model=cfg["model"], fp=fp)
         return {"ok": False, "reason": exc.reason}
-    results = {f.key: validate_feature(db, f, cfg, fp, run_id) for f in FEATURES.values()}
+    results = {}
+    for f in FEATURES.values():
+        results[f.key] = validate_feature(db, f, cfg, fp, run_id)
+        _put(db, STATUS_SETTING, json.dumps({**status(db), "checked_at": _now()}))
     # a validation queued while this one ran (or before a direct call) has nothing left to prove
     db.execute("UPDATE ai_jobs SET status = 'done', finished_at = ?, result = ? WHERE kind = 'validate' AND status = 'queued' AND id IS NOT ?",
                (_now(), json.dumps({"skipped": "validated just before"}), run_id))

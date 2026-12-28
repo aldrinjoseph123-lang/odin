@@ -202,17 +202,21 @@ def api_project_ai_request(project_id, key):
     if reason:
         return jsonify(error=reason), 409
     payload = {"requested_by_id": session.get("user_id")}
+    db = get_db()
     if feature.takes_input:
         given = json_body().get("input")
         if not isinstance(given, dict) or len(json.dumps(given)) > 20000:
             return jsonify(error="Nothing to work on"), 400
+        if not db.in_transaction:
+            db.execute("BEGIN IMMEDIATE")
         # one draft of someone's own words at a time: a second person's are refused, not dropped behind a fake ok (P3-7)
-        busy = get_db().execute("SELECT requested_by FROM ai_jobs WHERE kind = 'feature' AND feature = ? AND project_id = ? AND status IN ('queued', 'running')",
-                                (key, project_id)).fetchone()
+        busy = db.execute("SELECT requested_by FROM ai_jobs WHERE kind = 'feature' AND feature = ? AND project_id = ? AND status IN ('queued', 'running')",
+                          (key, project_id)).fetchone()
         if busy:
+            db.rollback()
             return jsonify(error=f"{busy['requested_by'] or 'Someone'} is already drafting this on this rollout; try again when it is done"), 409
         payload["input"] = given
-    job = queue(get_db(), "feature", feature=key, project_id=project_id, payload=payload, actor=session.get("user_name"))
+    job = queue(db, "feature", feature=key, project_id=project_id, payload=payload, actor=session.get("user_name"))
     audit_log("request_ai_draft", "project", project_id, project["name"], f"{key}, job {job}")
     return jsonify(ok=True, job=job)
 
@@ -261,8 +265,11 @@ def api_project_ai_item(project_id, suggestion_id, index):
     from datetime import datetime
     project = load_project(project_id)
     db = get_db()
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
     row = db.execute("SELECT * FROM ai_suggestions WHERE id = ? AND project_id = ? AND status = 'new'", (suggestion_id, project_id)).fetchone()
     if row is None:
+        db.rollback()
         abort(404)
     _may_decide(project, row["feature"], row["job_id"])
     body = json_body()
@@ -270,9 +277,14 @@ def api_project_ai_item(project_id, suggestion_id, index):
     payload = json.loads(row["payload"])
     items = payload.get("proposals") or []
     if decision not in ("accepted", "dismissed") or not 0 <= index < len(items):
+        db.rollback()
         return jsonify(error="Unknown proposal or decision"), 400
+    raid_id = as_id(body.get("raid_id"))
+    if raid_id and not db.execute("SELECT 1 FROM raid_items WHERE id = ? AND project_id = ?", (raid_id, project_id)).fetchone():
+        db.rollback()
+        return jsonify(error="Unknown RAID item"), 400
     decisions = payload.setdefault("decisions", {})
-    decisions[str(index)] = {"decision": decision, "by": session.get("user_name"), "raid_id": as_id(body.get("raid_id"))}
+    decisions[str(index)] = {"decision": decision, "by": session.get("user_name"), "raid_id": raid_id}
     status = row["status"]
     if len(decisions) == len(items):
         status = "used" if any(d["decision"] == "accepted" for d in decisions.values()) else "dismissed"
@@ -280,7 +292,7 @@ def api_project_ai_item(project_id, suggestion_id, index):
                (json.dumps(payload, ensure_ascii=False), status, session.get("user_name"), datetime.utcnow().isoformat(), suggestion_id))
     db.commit()
     audit_log("decide_ai_proposal", "project", project_id, project["name"], f"{row['feature']} suggestion {suggestion_id} item {index}: {decision}"
-              + (f", RAID item {as_id(body.get('raid_id'))}" if as_id(body.get("raid_id")) else ""))
+              + (f", RAID item {raid_id}" if raid_id else ""))
     return jsonify(ok=True, status=status)
 
 

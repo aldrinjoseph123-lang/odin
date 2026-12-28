@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react"
+import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { Segmented } from "@/components/Segmented"
 import { fieldAuto } from "@/lib/ui"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,8 @@ export function SignatureView({ sig, className }: { sig: Signature | null; class
 export function SignaturePad({ value, onChange, typedDefault }: { value: Signature | null; onChange: (s: Signature | null) => void; typedDefault: string }) {
   const [mode, setMode] = useState<"draw" | "type">(value?.kind === "typed" ? "type" : "draw")
   const strokes = value?.kind === "drawn" ? value.strokes : []
+  const strokesRef = useRef(strokes)
+  useEffect(() => { strokesRef.current = value?.kind === "drawn" ? value.strokes : [] }, [value])
   const drawing = useRef(false)
   const svg = useRef<SVGSVGElement>(null)
   const point = (e: PointerEvent) => {
@@ -33,12 +35,17 @@ export function SignaturePad({ value, onChange, typedDefault }: { value: Signatu
   const down = (e: PointerEvent<SVGSVGElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId)
     drawing.current = true
-    onChange({ kind: "drawn", strokes: [...strokes, [point(e)]] })
+    const next = [...strokesRef.current, [point(e)]]
+    strokesRef.current = next
+    onChange({ kind: "drawn", strokes: next })
   }
   const move = (e: PointerEvent<SVGSVGElement>) => {
-    if (!drawing.current || !strokes.length) return
-    const last = strokes[strokes.length - 1]
-    onChange({ kind: "drawn", strokes: [...strokes.slice(0, -1), [...last, point(e)]] })
+    if (!drawing.current || !strokesRef.current.length) return
+    const cur = strokesRef.current
+    const last = cur[cur.length - 1]
+    const next = [...cur.slice(0, -1), [...last, point(e)]]
+    strokesRef.current = next
+    onChange({ kind: "drawn", strokes: next })
   }
   const setKind = (m: "draw" | "type") => { setMode(m); onChange(m === "type" ? { kind: "typed", text: typedDefault } : null) }
   return (

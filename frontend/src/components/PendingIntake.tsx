@@ -41,10 +41,11 @@ function WithMeta({ rows, onChanged }: { rows: PendingIntakeRow[]; onChanged?: (
 
 // The rollouts list's "Pending intake" view: the same lane, fed by its own request.
 export function PendingView() {
-  const { data, reload } = useLoad(INTAKE_KEY, pendingIntake)
+  const { data, error, reload } = useLoad(INTAKE_KEY, pendingIntake)
   return (
     <div className="mt-3 min-h-0 flex-1 overflow-auto panel p-4">
-      {!data ? <PanelLoading />
+      {error ? <Notice bad>{error.message}</Notice>
+        : !data ? <PanelLoading />
         : data.rows.length === 0 ? <EmptyState>No intake is waiting. Deals the CRM sends appear here until a project manager confirms them.</EmptyState>
           : <Lane rows={data.rows} meta={data} onChanged={reload} bare />}
     </div>

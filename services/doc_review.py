@@ -48,5 +48,6 @@ def reject(db, doc_id, by):
         return False, None
     if ask:
         asks.reset(db, ask["task_id"])
-    soft_delete("documents", doc_id)   # commits
+    soft_delete("documents", doc_id, commit=False)
+    db.commit()
     return True, ask

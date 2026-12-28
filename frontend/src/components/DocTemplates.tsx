@@ -56,7 +56,7 @@ export function DocTemplates() {
       onSave={() => run(async () => { await saveDocTemplate(edit.kind, edit.name, edit.config, edit.id); setEdit(null); setPreview(null) }, "Template saved.")}
       onLogo={async (key, file) => {
         setBusy(true); setNotice(null)
-        try { const name = await uploadDocLogo(file); setEdit({ ...edit, config: { ...edit.config, [key]: name } }) }
+        try { const name = await uploadDocLogo(file); setEdit((cur) => (cur ? { ...cur, config: { ...cur.config, [key]: name } } : cur)) }
         catch (e) { setNotice({ text: e instanceof ApiError ? e.message : "That image could not be used", bad: true }) } finally { setBusy(false) }
       }} />
   )

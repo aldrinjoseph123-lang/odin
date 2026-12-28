@@ -69,14 +69,15 @@ def get_db():
     return g.db
 
 
-def soft_delete(table, item_id):
+def soft_delete(table, item_id, commit=True):
     """Mark row as deleted; recoverable for the undo window (policy undo_minutes).
     Returns True when a live row was deleted (False: no such row, or gone already)."""
     assert_safe_table(table)  # identifiers can't be parameterised — allowlist instead
     db = get_db()
     now = datetime.utcnow().isoformat()
     done = db.execute(f"UPDATE {table} SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", (now, item_id)).rowcount
-    db.commit()
+    if commit:
+        db.commit()
     return bool(done)
 
 
@@ -725,6 +726,10 @@ def migrate_db(db):
     db.execute(
         "CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup "
         "ON login_attempts (username, ip_address, attempted_at)"
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_login_attempts_at "
+        "ON login_attempts (attempted_at)"
     )
 
     db.execute("""CREATE TABLE IF NOT EXISTS tasks (
