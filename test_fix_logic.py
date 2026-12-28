@@ -313,7 +313,7 @@ class PurgeAndResetTestCase(FixBase):
         self.sql("INSERT INTO portfolio_snapshots (day, active, overdue, over_sla, due_soon, awaiting, idle) VALUES ('2026-01-01', 1, 0, 0, 0, 0, 0)")
         self.sql("INSERT INTO settings (key, value) VALUES ('ai.latest.portfolio_narrative', '{}')")
         self.sql("UPDATE users SET signup_project_id = 1")
-        with patch("sys.argv", ["reset_data.py", "--yes"]), patch.object(reset_data, "DB_PATH", test_app.db_module.DB_PATH):
+        with patch("sys.argv", ["reset_data.py", "--yes"]):
             self.assertEqual(reset_data.main(), 0)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM portfolio_snapshots")[0][0], 0)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM settings WHERE key LIKE 'ai.latest.%'")[0][0], 0)

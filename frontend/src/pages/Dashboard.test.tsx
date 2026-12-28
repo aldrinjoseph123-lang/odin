@@ -48,7 +48,7 @@ describe("Dashboard", () => {
   })
 
   it("a tile opens the rollouts behind its number; a widget expands with its data as a table", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("button", { name: /^Overdue: 1, .* since .*\. Show them$/ }))
     const dialog = await screen.findByRole("dialog")
@@ -63,7 +63,7 @@ describe("Dashboard", () => {
   })
 
   it("a custom metric can be added more than once, titled and charted, saved on its own", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("button", { name: "Add widget" }))
     await user.click(screen.getByRole("button", { name: /^Custom metric/ }))
@@ -83,7 +83,7 @@ describe("Dashboard", () => {
   })
 
   it("each widget's menu moves, resizes, removes and configures it, saving at once, with Undo", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("button", { name: "Customise Portfolio progress" }))
     await user.click(screen.getByRole("button", { name: "Move Portfolio progress earlier" }))
@@ -120,7 +120,7 @@ describe("Dashboard", () => {
   })
 
   it("reset asks the server for the workspace default", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("button", { name: "Customise Timeline" }))
     await user.click(screen.getByRole("button", { name: "Remove Timeline" }))

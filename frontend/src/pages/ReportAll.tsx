@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useLoad } from "@/lib/useLoad"
 import { EmptyState } from "@/components/EmptyState"
 import { StatTile } from "@/components/StatTile"
 import { pill } from "@/lib/ui"
@@ -11,7 +12,7 @@ import { RagPill } from "@/components/PlanGantt"
 import { RAID_KIND } from "@/components/RaidPanel"
 import { Section, Table } from "@/components/ReportParts"
 import { HEALTH } from "@/lib/state"
-import { ApiError, reportAll, type PortfolioRow, type Rag, type ReportAllData, type User } from "@/lib/api"
+import { reportAll, type PortfolioRow, type Rag, type ReportAllData, type User } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { TemplatePicker } from "@/components/TemplatePicker"
 import { dayOf, fmtDate, fmtWhen, forecastTone, monthTicks } from "@/lib/format"
@@ -80,11 +81,10 @@ function Roadmap({ rows, today, external = false }: { rows: PortfolioRow[]; toda
 
 export default function ReportAll({ user }: { user: User }) {
   const external = user.kind === "external"
-  const [d, setD] = useState<ReportAllData | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [template, setTemplate] = useState<number | null>(null)
-  useEffect(() => { document.title = "Portfolio report · Odin"; reportAll(template).then(setD).catch((e) => setError(e instanceof ApiError ? e.message : "Could not load")) }, [template])
-  if (error) return <LoadError message={error} />
+  const { data: d, error } = useLoad<ReportAllData>(`report-all:${template ?? ""}`, () => reportAll(template), { keep: true })
+  useEffect(() => { document.title = "Portfolio report · Odin" }, [])
+  if (error) return <LoadError message={error.message} />
   if (!d) return <PageSkeleton />
   const s = d.summary
   const internal = d.audience === "internal"

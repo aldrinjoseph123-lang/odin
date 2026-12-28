@@ -1,7 +1,7 @@
 import { Fragment, useEffect } from "react"
 import { chip, th, td } from "@/lib/ui"
 import { EmptyState } from "@/components/EmptyState"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { alerts, type User } from "@/lib/api"
 import { useLoad } from "@/lib/useLoad"
 import { cn } from "@/lib/utils"
@@ -55,10 +55,10 @@ export default function Alerts(_props: { user: User }) {
                 <td className={cn(td, "wrap-anywhere")}><div className="font-medium">{a.title}</div>{a.description && <div className="text-[12px] text-muted-foreground">{a.description}</div>}
                   {/* phones: one stacked receipt */}
                   <div className="mt-1 text-[12px] text-muted-foreground sm:hidden">
-                    {a.project_id && a.project_name && <><a href={`/board?rollout=${a.project_id}`} className="text-foreground hover:underline">{a.project_name}</a> · </>}
+                    {a.project_id && a.project_name && <><Link to={`/board?rollout=${a.project_id}`} className="text-foreground hover:underline">{a.project_name}</Link> · </>}
                     {fmtWhen(a.created_at, true)} · {a.resolved ? "Resolved" : "Open"}
                   </div></td>
-                <td className={cn(td, "hidden wrap-anywhere sm:table-cell")}>{a.project_id && a.project_name ? <a href={`/board?rollout=${a.project_id}`} className="hover:underline">{a.project_name}</a> : "—"}</td>
+                <td className={cn(td, "hidden wrap-anywhere sm:table-cell")}>{a.project_id && a.project_name ? <Link to={`/board?rollout=${a.project_id}`} className="hover:underline">{a.project_name}</Link> : "—"}</td>
                 <td className={cn(td, "hidden whitespace-nowrap text-right text-[12px] text-muted-foreground sm:table-cell")}>{fmtWhen(a.created_at, true)}</td>
                 <td className={cn(td, "hidden whitespace-nowrap text-right text-[12px] text-muted-foreground sm:table-cell")}>{a.resolved ? `Resolved ${a.resolved_at ? fmtWhen(a.resolved_at, true) : ""}` : "Open"}</td>
               </tr>

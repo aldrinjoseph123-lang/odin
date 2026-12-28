@@ -21,7 +21,7 @@ export type User = {
 }
 
 export type SignIn = { microsoft: boolean; microsoft_only: boolean; link_minutes?: number; password_min_length?: number }
-type SessionResponse = { csrf: string; user: User | null; messages?: string[]; signin?: SignIn; version?: string; timezone?: string }
+type SessionResponse = { csrf: string; user: User | null; messages?: string[]; signin?: SignIn; version?: string; timezone?: string; scheduler_stale_minutes?: number }
 
 let csrfToken: string | null = null
 
@@ -285,7 +285,7 @@ export type PlanStage = {
 export type PlanData = {
   stages: PlanStage[]; has_plan: boolean; baseline_at: string | null; today: string; closed: boolean; default_days: number; pct_complete: number; calendar?: WorkCalendar
   finish: { forecast: string | null; planned: string | null; baseline: string | null; target: string | null; vs_target_days: number | null; vs_baseline_days?: number | null; days_to_target: number | null }   // no baseline for outsiders
-  health: { rag: Rag; reasons: string[]; confidence: "high" | "medium" | "low" }
+  health: { rag: Rag; reasons: string[]; confidence?: "high" | "medium" | "low" }
   changes: { stage: string | null; field: string; old: string | null; new: string | null; reason: string | null; author: string; created_at: string }[]
   can_edit: boolean; project: { id: number; name: string; start_date: string | null; target_end_date: string | null }
 }
@@ -447,6 +447,7 @@ export const withdrawSignoff = (id: number, v: number) => post<{ ok: true }>(`/a
 export const waiveSignoff = (id: number, reason: string) => post<{ ok: true; version: number }>(`/api/projects/${id}/signoff/waive`, { reason })
 export async function uploadSignoff(id: number, v: number, form: FormData): Promise<{ ok: true }> {
   const res = await withToken(`/api/projects/${id}/signoff/${v}/upload`, { method: "POST", body: form })
+  if (notJson(res)) throw signedOut()
   const data = (await res.json().catch(() => ({}))) as { error?: string; ok?: true }
   if (!res.ok) throw await failure(res, data.error)
   return data as { ok: true }
@@ -767,6 +768,7 @@ export const defaultDocTemplate = (id: number) => post<{ ok: true }>(`/api/doc-t
 export const docTemplateChoices = (kind: DocKind) => getJson<{ choices: { id: number; name: string; is_default: boolean }[] }>(`/api/doc-templates/choices?kind=${kind}`)
 async function raw(path: string, body: BodyInit, json = false): Promise<Response> {
   const res = await withToken(path, { method: "POST", body, headers: json ? { "Content-Type": "application/json" } : {} })
+  if (notJson(res)) throw signedOut()
   if (!res.ok) { const d = (await res.json().catch(() => ({}))) as { error?: string }; throw await failure(res, d.error) }
   return res
 }
@@ -775,7 +777,9 @@ export async function uploadDocLogo(file: File): Promise<string> {
   return ((await (await raw("/api/doc-templates/logo", fd)).json()) as { name: string }).name
 }
 export async function previewDocTemplate(kind: DocKind, config: DocConfig): Promise<Blob> {
-  return (await raw("/api/doc-templates/preview.pdf", JSON.stringify({ kind, config }), true)).blob()
+  const res = await raw("/api/doc-templates/preview.pdf", JSON.stringify({ kind, config }), true)
+  if (!(res.headers.get("Content-Type") ?? "").includes("application/pdf")) throw new ApiError(500, failureText(500))
+  return res.blob()
 }
 export const pingActivity = () => post<{ ok: true; counted: boolean }>("/api/activity")
 export type WorkTask = { blocked_by?: TaskWait[]; can_edit?: boolean; id: number; project_id: number; title: string; due_date: string | null; stage: string; done: number; done_at: string | null; project: string; client: string; project_stage: string }

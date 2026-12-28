@@ -152,15 +152,18 @@ def filtered_projects_query(view, stage_filter, show_closed, delivery_mode_filte
         soon = (today + timedelta(days=soon_days)).isoformat()
         query += f" AND p.target_end_date IS NOT NULL AND p.target_end_date >= ? AND p.target_end_date <= ? AND {PROJECT_OPEN_SQL}"
         params.extend([today.isoformat(), soon])
-        # one state per rollout, as the Flow counts it: a rollout over its stage SLA is listed there, not here (sim L-8)
-        from services.alerts import build_alerts
-        live = get_db().execute(
-            f"SELECT p.* FROM projects p WHERE p.deleted_at IS NULL AND {PROJECT_OPEN_SQL} AND p.target_end_date >= ? AND p.target_end_date <= ?",
-            (today.isoformat(), soon)).fetchall()
-        over_sla = [p["id"] for p in build_alerts(live)["stage_sla_breach"]]
-        if over_sla:
-            query += f" AND p.id NOT IN ({','.join('?' * len(over_sla))})"
-            params.extend(over_sla)
+        # one state per rollout, as the Flow counts it: a rollout over its stage SLA is listed there, not here (sim L-8);
+        # external users never get SLA-based filtering so internal breaches cannot be inferred
+        if session.get("kind") != "external":
+            from services.alerts import build_alerts
+            s_sql, s_params = project_scope()
+            live = get_db().execute(
+                f"SELECT p.* FROM projects p WHERE p.deleted_at IS NULL AND {PROJECT_OPEN_SQL} AND p.target_end_date >= ? AND p.target_end_date <= ?{s_sql}",
+                (today.isoformat(), soon, *s_params)).fetchall()
+            over_sla = [p["id"] for p in build_alerts(live)["stage_sla_breach"]]
+            if over_sla:
+                query += f" AND p.id NOT IN ({','.join('?' * len(over_sla))})"
+                params.extend(over_sla)
     elif stage_filter:
         query += " AND p.stage = ?"
         params.append(stage_filter)

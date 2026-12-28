@@ -15,7 +15,7 @@ vi.mock("@/lib/api", async (orig) => ({
 
 describe("Projects", () => {
   it("switches between the table and cards, and remembers it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<MemoryRouter><Projects user={admin} /></MemoryRouter>)
     expect(await screen.findByRole("table")).toBeInTheDocument()
     await user.click(screen.getByRole("radio", { name: "Cards" }))
@@ -29,7 +29,7 @@ describe("Projects", () => {
   })
 
   it("offers the Pending intake filter only while a deal waits, and lists the deals there", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { unmount } = render(<MemoryRouter><Projects user={admin} /></MemoryRouter>)
     await screen.findByRole("table")
     expect(screen.queryByRole("button", { name: /Pending intake/ })).toBeNull()

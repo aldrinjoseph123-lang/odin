@@ -9,17 +9,34 @@ ten-minute validation never delays a backup or the digest).
   feature must pass validation again before it runs.
 - validation: connect, one tiny structured answer (the speed shown in
   Settings), then every feature on its synthetic project, graded. After a
-  settings change, daily at the policy time, on a model change, and when a
+  settings change, weekly at the policy time, on a model change, and when a
   feature has no check for the current model and prompt.
 - jobs: ai_jobs rows the web app queues and this worker runs, so no web
   request ever waits on the model.
 """
+import hashlib
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from services.ai import FEATURES, STALE_KEYS, STATUS_SETTING, prompt_of, run, status
 from services.ai.client import AIError, chat, config, find_model, fingerprint, list_models
+
+# R3: fields that roll forward every midnight without real rollout change. Stripped
+# only when hashing for the night-shift skip check; the model still sees them.
+_VOLATILE_HASH_KEYS = frozenset({"today", "days_in_stage", "working_days_in_stage", "days_late_against_target", "days_left"})
+
+
+def _strip_volatile(value):
+    if isinstance(value, dict):
+        return {k: _strip_volatile(v) for k, v in value.items() if k not in _VOLATILE_HASH_KEYS}
+    if isinstance(value, list):
+        return [_strip_volatile(v) for v in value]
+    return value
+
+
+def _hash_inputs(inputs):
+    return hashlib.sha256(json.dumps(_strip_volatile(inputs), sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 SMOKE_SCHEMA = {"type": "object", "properties": {"status": {"type": "string", "enum": ["ready"]}, "echo": {"type": "integer"}},
                 "required": ["status", "echo"]}
@@ -177,7 +194,6 @@ def run_feature_job(db, job):
     """A feature for one project: gate, gather, ask, keep the answer as a
     suggestion. A nightly run skips a rollout whose facts have not changed
     since its last unused draft."""
-    import hashlib
     from services.ai import FEATURES, gate
     feature = FEATURES.get(job["feature"])
     if feature is None:
@@ -197,7 +213,7 @@ def run_feature_job(db, job):
         if exc.kind == "skip":   # nothing to do for this rollout (a green one has no amber to explain)
             return {"skipped": exc.reason}
         raise
-    digest = hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    digest = _hash_inputs(inputs)
     last = db.execute("SELECT inputs_hash FROM ai_suggestions WHERE project_id = ? AND feature = ? AND status = 'new' ORDER BY id DESC LIMIT 1",
                       (job["project_id"], feature.key)).fetchone()
     if job["requested_by"] is None and last and last[0] == digest:
@@ -239,9 +255,8 @@ def _run_person(db, feature, job):
 def _run_portfolio(db, feature, job):
     """A portfolio-wide feature: the answer is kept as the latest one (settings
     ai.latest.<key>), with its model and prompt, for the place that shows it."""
-    import hashlib
     inputs = feature.gather()
-    digest = hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    digest = _hash_inputs(inputs)
     row = db.execute("SELECT value FROM settings WHERE key = ?", (f"ai.latest.{feature.key}",)).fetchone()
     if job["requested_by"] is None and row and json.loads(row[0]).get("inputs_hash") == digest:
         return {"skipped": "nothing changed since the last answer"}
@@ -270,7 +285,8 @@ def cancel(db, job_id):
 
 def work_once(db):
     """Run the oldest waiting job. Returns its id, or None when idle."""
-    job = db.execute("SELECT * FROM ai_jobs WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
+    # R3: human-requested drafts first, then validation, then background night-shift work
+    job = db.execute("SELECT * FROM ai_jobs WHERE status = 'queued' ORDER BY requested_by IS NULL, CASE WHEN kind = 'validate' THEN 0 ELSE 1 END, id LIMIT 1").fetchone()
     if not job:
         return None
     # compare-and-set: a second worker (the --once cron beside the service) or a cancel got there first
@@ -318,9 +334,14 @@ def tick(db, now_local=None):
     now_local = now_local or local_now(db)
     today = now_local.date().isoformat()
     row = db.execute("SELECT value FROM settings WHERE key = 'ai.validate.last_date'").fetchone()
-    if now_local.strftime("%H:%M") >= policy("ai_validate_time", db) and (row[0] if row else "") < today:
+    last_val = row[0] if row else ""
+    try:
+        val_due = not last_val or (now_local.date() - date.fromisoformat(last_val)).days >= 7
+    except ValueError:
+        val_due = True
+    if now_local.strftime("%H:%M") >= policy("ai_validate_time", db) and val_due:
         _put(db, "ai.validate.last_date", today)
-        queue(db, "validate", payload={"reason": "daily validation"})
+        queue(db, "validate", payload={"reason": "weekly validation"})
     from policies import is_working_day
     row = db.execute("SELECT value FROM settings WHERE key = 'ai.brief.last_date'").fetchone()
     if now_local.strftime("%H:%M") >= policy("ai_brief_time", db) and (row[0] if row else "") < today:
@@ -330,7 +351,7 @@ def tick(db, now_local=None):
     row = db.execute("SELECT value FROM settings WHERE key = 'ai.night.last_date'").fetchone()
     if now_local.strftime("%H:%M") >= policy("ai_night_time", db) and (row[0] if row else "") < today:
         _put(db, "ai.night.last_date", today)
-        night_shift(db)
+        night_shift(db, now_local.date())
     return work_once(db)
 
 
@@ -352,12 +373,19 @@ def _people(db):
     return people(db)
 
 
-def night_shift(db):
+def night_shift(db, today=None):
     """Queue every nightly feature for every open rollout. The gate is asked
-    when each job runs, after the daily validation ahead of it in the queue."""
+    when each job runs, after any validation ahead of it in the queue."""
     from db import PROJECT_OPEN_SQL
+    from policies import WEEKDAYS, local_today, policy
     from services.ai import FEATURES, switch
-    nightly = [f for f in FEATURES.values() if f.runs == "nightly" and switch(f.key, db)[0]]
+    today = today or local_today(db)
+    report_days = set(policy("report_days", db) or ())
+    today_name = WEEKDAYS[today.weekday()]
+    tomorrow_name = WEEKDAYS[(today + timedelta(days=1)).weekday()]
+    before_report = not report_days or today_name in report_days or tomorrow_name in report_days
+    nightly = [f for f in FEATURES.values()
+               if f.runs == "nightly" and switch(f.key, db)[0] and (f.key != "weekly_words" or before_report)]
     if not nightly:
         return 0
     ids = [r[0] for r in db.execute(f"SELECT p.id FROM projects p WHERE p.deleted_at IS NULL AND {PROJECT_OPEN_SQL} ORDER BY p.id")]
@@ -393,7 +421,19 @@ def job_progress(db, job):
     from policies import policy
     ahead = 0
     if job["status"] == "queued":
-        ahead = db.execute("SELECT COUNT(*) FROM ai_jobs WHERE id < ? AND status IN ('queued', 'running', 'cancelling')", (job["id"],)).fetchone()[0]
+        # Mirror work_once() priority order: human-requested first, then validate, then background, then id
+        is_bg = 1 if job["requested_by"] is None else 0
+        is_nonval = 0 if job["kind"] == "validate" else 1
+        ahead = db.execute(
+            "SELECT COUNT(*) FROM ai_jobs WHERE status IN ('running', 'cancelling') OR ("
+            "  status = 'queued' AND ("
+            "    (CASE WHEN requested_by IS NULL THEN 1 ELSE 0 END) < ?"
+            "    OR ((CASE WHEN requested_by IS NULL THEN 1 ELSE 0 END) = ? AND (CASE WHEN kind = 'validate' THEN 0 ELSE 1 END) < ?)"
+            "    OR ((CASE WHEN requested_by IS NULL THEN 1 ELSE 0 END) = ? AND (CASE WHEN kind = 'validate' THEN 0 ELSE 1 END) = ? AND id < ?)"
+            "  )"
+            ")",
+            (is_bg, is_bg, is_nonval, is_bg, is_nonval, job["id"]),
+        ).fetchone()[0]
     times = sorted(r[0] for r in db.execute(
         "SELECT seconds FROM ai_suggestions WHERE feature = ? AND seconds > 0 ORDER BY id DESC LIMIT 7", (job["feature"],)))
     expected = times[len(times) // 2] if times else None

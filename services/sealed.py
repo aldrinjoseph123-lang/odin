@@ -41,6 +41,8 @@ def fernet(salt, secret=None):
     """The Fernet for one purpose (`salt`), keyed from SECRET_KEY unless `secret` is given."""
     from cryptography.fernet import Fernet
     secret = _secrets()[0] if secret is None else secret
+    if not secret:
+        raise RuntimeError("SECRET_KEY is required for sealing/unsealing")
     return Fernet(base64.urlsafe_b64encode(hashlib.sha256(salt + str(secret).encode()).digest()))
 
 

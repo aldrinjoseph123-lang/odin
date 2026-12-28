@@ -23,6 +23,8 @@ class SchedulerOpsTestCase(FixBase):
         p = patch("shutil.disk_usage", return_value=__import__("shutil")._ntuple_diskusage(100 * 2**30, 10 * 2**30, 90 * 2**30))
         p.start()
         self.addCleanup(p.stop)
+        # every pass checks off-server backup policy (R2); default to on so unrelated tests see only their own notices
+        self._set_policy(dest_share="1")
 
     def run_backup_pass(self, result):
         """One pass in which only the backup is due and run_backup gives `result`."""
@@ -75,7 +77,7 @@ class SchedulerOpsTestCase(FixBase):
         self.run_backup_pass((False, "OneDrive failed: boom"))
         today = self.setting("job.backup.last_run")
         self.assertTrue(today)
-        notes = self.notices()
+        notes = self.notices("Odin's scheduled backup failed")
         self.assertEqual(len(notes), 1)
         self.assertEqual(notes[0]["title"], "Odin's scheduled backup failed")
         self.assertIn("boom", notes[0]["body"])
@@ -149,6 +151,23 @@ class SchedulerOpsTestCase(FixBase):
             self.assertEqual(stale()[0]["link"], "/settings/backups")
             self.assertEqual(stale()[0]["kind"], "ops")
 
+    def test_offsite_backup_notice_local_only_and_stale(self):
+        self._set_policy(dest_share="0")
+        with patch("scheduler.due_jobs", return_value=[]):
+            scheduler.run_due()
+        self.assertEqual(len(self.notices("Odin backups are only on this server")), 1)
+        self._set_policy(dest_share="1")
+        when = lambda d: (datetime.utcnow() - timedelta(days=d)).isoformat()
+        self.sql("INSERT INTO backup_runs (started_at, finished_at, trigger, file, ok, destinations) VALUES (?, ?, 'schedule', 'a.zip', 1, 'local; network share failed: timeout')", when(5), when(5))
+        with patch("scheduler.due_jobs", return_value=[]):
+            scheduler.run_due()
+        self.assertEqual(len(self.notices("Odin has no recent off-server backup")), 1)
+        self.sql("DELETE FROM settings WHERE key = 'scheduler.notified.backup_offsite_stale'")
+        self.sql("INSERT INTO backup_runs (started_at, finished_at, trigger, file, ok, destinations) VALUES (?, ?, 'schedule', 'b.zip', 1, 'local; network share')", when(0), when(0))
+        with patch("scheduler.due_jobs", return_value=[]):
+            scheduler.run_due()
+        self.assertEqual(len(self.notices("Odin has no recent off-server backup")), 1)
+
     def test_sigterm_skips_the_remaining_jobs_without_penalty(self):
         scheduler._stopping = True
         with patch("scheduler.due_jobs", return_value=["backup", "digest"]), patch("backup.run_backup") as run:
@@ -205,14 +224,16 @@ class SchedulerOpsTestCase(FixBase):
              patch("graph.post_teams_webhook", return_value=(True, None)) as hook:
             scheduler.run_due()
         mail.assert_not_called()
-        self.assertEqual(hook.call_count, 1)
+        hook.assert_not_called()
         self.assertTrue(self.setting("job.report.last_run"))
         self.assertEqual([__import__("json").loads(r[0])["to"] for r in self.sql("SELECT payload FROM outbox WHERE kind = 'mail'")], ["boss@corp.example"])
+        self.assertEqual([__import__("json").loads(r[0])["to"] for r in self.sql("SELECT payload FROM outbox WHERE kind = 'teams'")], ["webhook"])
         self.ctx()
         from services import outbox
-        with patch("graph.send_mail", return_value=(False, "mailbox gone")):
+        with patch("graph.send_mail", return_value=(False, "mailbox gone")), patch("graph.post_teams_webhook", return_value=(True, None)) as hook:
             outbox.drain()
-        self.assertEqual(self.tuples("SELECT attempts, sent_at IS NULL, next_try_at IS NOT NULL FROM outbox"), [(1, 1, 1)])   # tried again later
+        self.assertEqual(hook.call_count, 1)
+        self.assertEqual(self.tuples("SELECT attempts, sent_at IS NULL, next_try_at IS NOT NULL FROM outbox WHERE kind = 'mail'"), [(1, 1, 1)])   # tried again later
 
     def test_the_backup_runs_last_and_after_the_alert_sync(self):
         """Sim B3: the backup (66 s for 2 GB) ran in the clock thread ahead of the quarter hour's alert sync."""

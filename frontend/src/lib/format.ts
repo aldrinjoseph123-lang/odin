@@ -335,7 +335,7 @@ export function minutesText(m: number): string {
 
 // A document template's {placeholders} (services/doc_templates.fill): known ones filled, others left as typed.
 // {client}, {project}… and {field:Name} (a custom field), as services/doc_templates.fill reads them
-export const fillPlaceholders = (text: string, values: Record<string, string>) => text.replace(/\{(\w+|field:[^{}\n]{1,60})\}/g, (m, k: string) => (k in values ? values[k] : m))
+export const fillPlaceholders = (text: string, values: Record<string, string>) => text.replace(/\{(\w+|field:[^{}\n]{1,60})\}/g, (m, k: string) => (Object.hasOwn(values, k) ? values[k] : m))
 
 // Who besides the person can see their time on Odin (policy activity_roles)
 export function viewersText(roles: string[]) {

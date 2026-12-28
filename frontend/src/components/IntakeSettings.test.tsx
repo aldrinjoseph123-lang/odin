@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router-dom"
 import { IntakeSettings } from "./IntakeSettings"
 import * as api from "@/lib/api"
 
@@ -29,7 +30,7 @@ afterEach(() => { cleanup(); vi.mocked(api.postForm).mockClear() })
 
 describe("Settings › Integrations › Intake", () => {
   it("shows the tokens and the last calls with their results", async () => {
-    render(<IntakeSettings />)
+    render(<MemoryRouter><IntakeSettings /></MemoryRouter>)
     const tokens = await screen.findByRole("table", { name: "Intake tokens" })
     expect(within(tokens).getByText("crm-prod")).toBeInTheDocument()
     const calls = screen.getByRole("table", { name: "Recent intake calls" })
@@ -39,8 +40,8 @@ describe("Settings › Integrations › Intake", () => {
   })
 
   it("makes a create-scope token and shows it once", async () => {
-    const user = userEvent.setup()
-    render(<IntakeSettings />)
+    const user = userEvent.setup({ delay: null })
+    render(<MemoryRouter><IntakeSettings /></MemoryRouter>)
     await user.type(await screen.findByLabelText(/Source \(the token's name\)/), "crm-test")
     await user.click(screen.getByRole("button", { name: "Create intake token" }))
     await waitFor(() => expect(api.postForm).toHaveBeenCalledWith("/settings/api-tokens", { name: "crm-test", scope: "create" }))
@@ -50,8 +51,8 @@ describe("Settings › Integrations › Intake", () => {
   })
 
   it("saves the defaults through the policy route", async () => {
-    const user = userEvent.setup()
-    render(<IntakeSettings />)
+    const user = userEvent.setup({ delay: null })
+    render(<MemoryRouter><IntakeSettings /></MemoryRouter>)
     await user.selectOptions(await screen.findByRole("combobox", { name: /Default project manager/ }), "2")
     await user.type(screen.getByRole("textbox", { name: /Allowed sources/ }), "crm-prod")
     await user.type(screen.getByRole("textbox", { name: /Allowed addresses/ }), "203.0.113.0/24")
@@ -62,8 +63,8 @@ describe("Settings › Integrations › Intake", () => {
 
   it("renews a token, an expired one too, and says how long a token lives", async () => {
     vi.mocked(api.intakeSettings).mockResolvedValueOnce({ ...page(), tokens: [{ ...page().tokens[0], expires_at: "2020-01-01T00:00:00" }] })
-    const user = userEvent.setup()
-    render(<IntakeSettings />)
+    const user = userEvent.setup({ delay: null })
+    render(<MemoryRouter><IntakeSettings /></MemoryRouter>)
     const tokens = await screen.findByRole("table", { name: "Intake tokens" })
     expect(within(tokens).getByText("expired")).toBeInTheDocument()
     expect(within(tokens).queryByRole("button", { name: "Revoke crm-prod" })).toBeNull()

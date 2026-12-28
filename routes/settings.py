@@ -188,6 +188,9 @@ def settings_policies(area):
                 db.commit()
                 if n:
                     audit_log("end_sessions_for_two_step", "settings", None, area, f"{n} account(s) must set up two-step sign-in")
+                me = db.execute("SELECT role, kind, totp_enabled_at FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+                if me and me["kind"] == "internal" and not me["totp_enabled_at"] and (rule == "everyone" or me["role"] == "Admin"):
+                    session["must_enroll_mfa"] = True
         if area == "ai" and any(c.split("=")[0] in ("ai_enabled", "ai_base_url", "ai_model") for c in changed):
             from services.ai import STATUS_SETTING, status
             from services.ai.health import queue

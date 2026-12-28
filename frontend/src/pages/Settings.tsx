@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { PageHeader } from "@/components/PageHeader"
 import { EmptyState } from "@/components/EmptyState"
 import { toast } from "@/lib/toast"
 import { Panel } from "@/components/PanelTitle"
 import { fieldAuto, danger, fieldArea, th, td } from "@/lib/ui"
 import { askConfirm } from "@/lib/confirm"
-import { Navigate, useLocation, useParams } from "react-router-dom"
+import { Link, Navigate, useLocation, useParams } from "react-router-dom"
 import { Trash2 } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -26,6 +26,7 @@ import { SlaCheck } from "@/components/SlaCheck"
 import { FieldsEditor } from "@/components/FieldsEditor"
 import { IntakeSettings } from "@/components/IntakeSettings"
 import { useUnsavedGuard } from "@/lib/useUnsavedGuard"
+import { useLoad } from "@/lib/useLoad"
 import { PageSkeleton, LoadError } from "@/components/PageSkeleton"
 
 type Send = (path: string, fields?: Record<string, string>, confirmText?: string) => Promise<FormReply | null>
@@ -52,15 +53,23 @@ const TITLES: Record<string, { title: string; lede: string }> = {
 
 export default function Settings(_props: { user: User }) {
   const section = useParams().section ?? ""
-  const [data, setData] = useState<SettingsData | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  return <SettingsSection key={section} section={section} />
+}
+
+function SettingsSection({ section }: { section: string }) {
   const [busy, setBusy] = useState(false)
   const [teamId, setTeamId] = useState("")
-  // a new team re-runs this through its dependency: once, not twice (review P3-35)
-  const load = useCallback(async () => {
-    try { setData(await settingsData(section, teamId)); setError(null) } catch (e) { setError(e instanceof ApiError ? e.message : "Could not load settings") }
-  }, [teamId, section])
-  useEffect(() => { if (TITLES[section]) { document.title = `${TITLES[section].title} · Settings · Odin`; void load() } }, [load, section])
+  const valid = !!TITLES[section]
+  // latest-wins loading via useLoad prevents stale responses on fast team switches (Q4);
+  // key={section} above ensures a section switch never holds the previous section's data
+  const { data, error, reload: load } = useLoad<SettingsData | null>(
+    `settings:${section}:${teamId}`,
+    () => (valid ? settingsData(section, section === "integrations" ? teamId : "") : Promise.resolve(null)),
+    { keep: true },
+  )
+  useEffect(() => {
+    if (TITLES[section]) document.title = `${TITLES[section].title} · Settings · Odin`
+  }, [section])
   // a link from the palette or the menu filter (#pol-<key>) scrolls to that setting and marks it for a moment (advice B7)
   const { hash } = useLocation()
   const marked = useRef("")
@@ -88,7 +97,7 @@ export default function Settings(_props: { user: User }) {
   }
 
   if (!TITLES[section]) return <Navigate to="/settings/general" replace />
-  if (error) return <LoadError message={error} />
+  if (error) return <LoadError message={error.message} />
   if (!data) return <PageSkeleton />
   // the tests that send through Microsoft 365 wait for it, and say why
   const notConnected = data.m365.connected ? undefined : "Connect Microsoft 365 under Integrations first."
@@ -206,7 +215,7 @@ export default function Settings(_props: { user: User }) {
               {data.audit_archives.length === 0 ? <EmptyState>Nothing archived yet: no audit row is older than the retention period and no signed-off rollout was deleted.</EmptyState> : (
                 <ul className="grid grid-cols-1 gap-1 text-[13px]">{data.audit_archives.map((a) => <li key={a.name} className="flex justify-between gap-3"><span className="min-w-0 truncate font-mono text-[12px]" title={a.kind}>{a.name}</span><span className="shrink-0 text-muted-foreground">{a.kind} · {bytes(a.size)}</span></li>)}</ul>
               )}
-              <p className="mt-3 text-[12px] text-muted-foreground">The full trail is on the <a href="/audit-logs" className="text-primary-text hover:underline">Audit log</a> page, with a CSV export.</p>
+              <p className="mt-3 text-[12px] text-muted-foreground">The full trail is on the <Link to="/audit-logs" className="text-primary-text hover:underline">Audit log</Link> page, with a CSV export.</p>
             </Panel>
           </>
         )}

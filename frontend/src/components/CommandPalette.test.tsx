@@ -35,7 +35,7 @@ describe("the palette (B7)", () => {
     expect(screen.getByText("Recent rollouts")).toBeInTheDocument()
   })
   it("finds a policy by its label and lands on its row", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount(admin)
     await user.type(screen.getByRole("combobox"), "undo window")
     const hit = await screen.findByRole("option", { name: /Undo window/ })
@@ -44,14 +44,14 @@ describe("the palette (B7)", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/settings/security#pol-undo_minutes")
   })
   it("finds a colleague for staff", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount(admin)
     await user.type(screen.getByRole("combobox"), "priya")
     await waitFor(() => expect(screen.getByRole("option", { name: /Priya Nair/ })).toBeInTheDocument())
     expect(screen.queryByRole("option", { name: /Omar/ })).toBeNull()
   })
   it("shows an external partner no people, settings or staff actions", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount(partner)
     expect(screen.queryByRole("option", { name: /New rollout|Notify someone/ })).toBeNull()
     await user.type(screen.getByRole("combobox"), "priya")
@@ -62,7 +62,7 @@ describe("the palette (B7)", () => {
     expect(screen.queryByText("Settings")).toBeNull()
   })
   it("runs an action instead of navigating", async () => {
-    const user = userEvent.setup(), run = vi.fn()
+    const user = userEvent.setup({ delay: null }), run = vi.fn()
     mount(admin, { onShortcuts: run })
     await user.click(screen.getByRole("option", { name: /Keyboard shortcuts/ }))
     expect(run).toHaveBeenCalled()

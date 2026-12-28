@@ -80,7 +80,7 @@ export function PlanPanel({ projectId, onSaved, refresh = 0 }: { projectId: numb
     { label: "Forecast finish", value: f.forecast ? fmtDate(f.forecast) : "—", sub: f.vs_target_days == null ? "no target date" : f.vs_target_days > 0 ? `${f.vs_target_days} d after target` : `${-f.vs_target_days} d before target`, tone: forecastTone(f.vs_target_days, f.target, d.today) },
     { label: "Target", value: f.target ? fmtDate(f.target) : "—", sub: f.days_to_target == null ? "" : f.days_to_target < 0 ? `${-f.days_to_target} d ago` : `${f.days_to_target} d to go` },
     ...(baseline ? [{ label: "Against baseline", value: f.vs_baseline_days == null ? "—" : slipText(f.vs_baseline_days), sub: d.baseline_at ? `baseline of ${fmtDate(d.baseline_at)}` : "no baseline yet", tone: f.vs_baseline_days && f.vs_baseline_days > 0 ? "warn" as const : undefined }] : []),
-    { label: "Complete", value: `${d.pct_complete}%`, sub: `confidence ${d.health.confidence}` },
+    { label: "Complete", value: `${d.pct_complete}%`, sub: d.health.confidence ? `confidence ${d.health.confidence}` : undefined },
   ]
   return (
     <div>

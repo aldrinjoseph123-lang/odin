@@ -42,6 +42,20 @@ def _utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 HEARTBEAT = "scheduler.heartbeat"
+SCHEDULER_STALE_SECONDS = 600   # 10 min: web admin banner and /healthz?scheduler=1 warn beyond this
+
+
+def heartbeat_age(con):
+    """Seconds since the scheduler's last heartbeat, or None if none yet / unreadable."""
+    row = con.execute("SELECT value FROM settings WHERE key = ?", (HEARTBEAT,)).fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        return (_utcnow() - datetime.fromisoformat(row[0])).total_seconds()
+    except ValueError:
+        return None
+
+
 LOOP = "scheduler.loop"   # the clock loop's own stamp, each pass: the heartbeat thread warns when it stops moving
 STARTED = None   # when this process's clock loop started (the service sets it): an old stamp from before a restart is not a hang
 BOOT = "scheduler.boot"   # which process left the heartbeat: the container health check accepts only its own
@@ -231,12 +245,16 @@ def _tell_admins_once_a_day(key, title, body, link):
             row = con.execute("SELECT value FROM settings WHERE key = ?", (f"scheduler.notified.{key}",)).fetchone()
             if row and row[0] == today:
                 return
-            _set(con, f"scheduler.notified.{key}", today)
             admins = [r[0] for r in con.execute("SELECT id FROM users WHERE role = 'Admin' AND active = 1")]
         finally:
             con.close()
         with app.test_request_context():
             notify_users(admins, "ops", None, title, escape(body), link=link, email=False)
+        con = _connect()
+        try:
+            _set(con, f"scheduler.notified.{key}", today)
+        finally:
+            con.close()
     except Exception as exc:  # noqa: BLE001 — telling people must not stop the clock
         log.error("could not notify admins (%s): %s", key, exc)
 
@@ -278,6 +296,30 @@ def check_backups_fresh(con):
             "backup_stale", "Odin has no recent good backup",
             f"The newest successful backup is {age} days old; backups are scheduled on {', '.join(days)}, so more than {limit.days} days is too long. Check Settings > Backups and the scheduler's log.",
             "/settings/backups")
+    offsite_on = any(policy(k, con) for k in ("dest_onedrive", "dest_sharepoint", "dest_share"))
+    if not offsite_on:
+        _tell_admins_once_a_day(
+            "backup_local_only", "Odin backups are only on this server",
+            "No off-server backup destination (OneDrive, SharePoint or network share) is turned on. One lost disk would lose the database, uploads and every backup. Configure one under Settings > Backups (or confirm a hypervisor backup).",
+            "/settings/backups")
+    else:
+        offsite_names = {"OneDrive", "SharePoint", "network share"}
+        last_offsite = None
+        for fin, dests in con.execute(
+            "SELECT finished_at, destinations FROM backup_runs WHERE finished_at IS NOT NULL AND (restore_ok IS NULL OR restore_ok = 1) ORDER BY id DESC"
+        ):
+            if dests and any(part.strip() in offsite_names for part in dests.split(";")):
+                last_offsite = fin
+                break
+        if not last_offsite:
+            first = con.execute("SELECT MIN(started_at) FROM backup_runs").fetchone()[0]
+            last_offsite = first
+        if last_offsite and datetime.fromisoformat(last_offsite) < _utcnow() - limit:
+            age = (_utcnow() - datetime.fromisoformat(last_offsite)).days
+            _tell_admins_once_a_day(
+                "backup_offsite_stale", "Odin has no recent off-server backup",
+                f"No off-server copy (OneDrive, SharePoint or network share) has succeeded in {age} days. Check Settings > Backups and the scheduler's log.",
+                "/settings/backups")
 
 
 def run_due():

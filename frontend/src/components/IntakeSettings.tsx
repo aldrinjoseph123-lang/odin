@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { Link } from "react-router-dom"
 import { Ago } from "@/components/Ago"
 import { EmptyState } from "@/components/EmptyState"
 import { LoadFailed } from "@/components/LoadFailed"
@@ -162,7 +163,7 @@ function Calls({ d, reload }: { d: IntakeSettingsData; reload: () => unknown }) 
                 <td className={td}>{c.token_name}</td>
                 <td className={cn(td, "whitespace-nowrap")}><Tag kind={c.result === "created" ? "default" : "plain"}>{c.status} {RESULT[c.result]}</Tag></td>
                 <td className={cn(td, "font-mono text-[12px]")}>{c.deal_id ?? "—"}</td>
-                <td className={cn(td, "text-muted-foreground wrap-anywhere")}>{c.project_id ? <a href={`/projects/${c.project_id}`} className="text-primary-text hover:underline">Rollout {c.project_id}</a> : c.detail ?? ""}</td>
+                <td className={cn(td, "text-muted-foreground wrap-anywhere")}>{c.project_id ? <Link to={`/projects/${c.project_id}`} className="text-primary-text hover:underline">Rollout {c.project_id}</Link> : c.detail ?? ""}</td>
               </tr>
             ))}
           </tbody>

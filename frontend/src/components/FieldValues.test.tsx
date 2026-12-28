@@ -40,7 +40,7 @@ describe("custom field values", () => {
 
   it("shows the filled values and saves an edit", async () => {
     api.projectFields.mockResolvedValue({ fields: values, can_edit: true })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<FieldValues projectId={7} />)
     expect(await screen.findByText("1,200")).toBeInTheDocument()
     expect(screen.queryByText("Go-live")).toBeNull()   // empty fields say nothing
@@ -63,7 +63,7 @@ describe("FieldsEditor", () => {
 
   it("lists each field with its kind and flags, and deletes only after the confirm, sending the name the server wants", async () => {
     api.customFields.mockResolvedValue({ fields: [def(1, "Region", "choice", { customer_visible: true, show_in_list: true }), def(2, "Seats", "number", { required: true })], kinds, max: 20 })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<FieldsEditor />)
     expect(await screen.findByText("Choice: UAE, KSA")).toBeInTheDocument()
     expect(screen.getByText("customers see it")).toBeInTheDocument()
@@ -78,7 +78,7 @@ describe("FieldsEditor", () => {
 
   it("adds a choice field with its choices, and stops at the cap", async () => {
     api.customFields.mockResolvedValue({ fields: [], kinds, max: 1 })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { unmount } = render(<FieldsEditor />)
     await user.click(await screen.findByRole("button", { name: "Add field" }))
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Region")

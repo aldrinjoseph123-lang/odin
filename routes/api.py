@@ -101,8 +101,14 @@ def api_session():
     from routes.client import app_version   # the page compares it with the one it loaded with (advice A20)
     # the workspace time zone: the page counts "today" (overdue, late by n days) on the workspace's
     # calendar, as the server does, not on the browser's
-    return jsonify({"csrf": csrf_token(), "user": user, "messages": messages, "signin": signin, "version": app_version(),
-                    "timezone": policy("timezone")})
+    out = {"csrf": csrf_token(), "user": user, "messages": messages, "signin": signin, "version": app_version(),
+           "timezone": policy("timezone")}
+    if user and user["role"] == "Admin":
+        from scheduler import SCHEDULER_STALE_SECONDS, heartbeat_age
+        age = heartbeat_age(get_db())
+        if age is not None and age > SCHEDULER_STALE_SECONDS:
+            out["scheduler_stale_minutes"] = int(age // 60)
+    return jsonify(out)
 
 
 @app.route("/api/login", methods=["POST"])
@@ -820,18 +826,21 @@ def api_projects():
     # the cards view: how much of the work is done, and who is on it (PM first)
     ids = [r["id"] for r in rows]
     marks = ",".join("?" * len(ids)) or "NULL"
+    external = session.get("kind") == "external"   # custom fields: the extra columns, a filter per choice field, each row's values in column order
+    task_filter, task_params = (" AND assignee_id = ?", [session["user_id"]]) if external else ("", [])
     tally = {t["project_id"]: t for t in db.execute(
-        f"SELECT project_id, COUNT(*) AS total, SUM(done = 0) AS open FROM tasks WHERE project_id IN ({marks}) GROUP BY project_id", ids)}
+        f"SELECT project_id, COUNT(*) AS total, SUM(done = 0) AS open FROM tasks WHERE project_id IN ({marks}){task_filter} GROUP BY project_id",
+        [*ids, *task_params])}
     team = {}
     for t in db.execute(
         "SELECT pp.project_id, u.id, u.name, u.avatar FROM project_participants pp JOIN users u ON u.id = pp.user_id "
         f"WHERE u.active = 1 AND pp.project_id IN ({marks}) ORDER BY CASE pp.role WHEN 'Project manager' THEN 0 ELSE 1 END, u.name", ids):
         team.setdefault(t["project_id"], []).append({"id": t["id"], "name": t["name"], "avatar_url": avatar_url(t)})
     out = []
-    # each row's state, counted as the Flow counts it, so a late rollout looks late here too (critique 10 Oct)
+    # each row's state, counted as the Flow counts it, so a late rollout looks late here too (critique 10 Oct);
+    # external callers omit internal SLA breaches (include_sla=False)
     from services.alerts import project_states
-    states = project_states(rows)
-    external = session.get("kind") == "external"   # custom fields: the extra columns, a filter per choice field, each row's values in column order
+    states = project_states(rows, include_sla=not external)
     defs = custom_fields.definitions(customer=external)
     columns = [{"id": f["id"], "name": f["name"], "kind": f["kind"]} for f in defs if f["show_in_list"]]
     field_filters = [{"id": f["id"], "name": f["name"], "choices": f["choices"]} for f in defs if f["kind"] == "choice"]
@@ -1121,16 +1130,21 @@ def _flow_urgency(r, now):
 def api_flow():
     db = get_db()
     now = datetime.utcnow()
+    today_iso = local_today().isoformat()
+    external = session.get("kind") == "external"
+    scope_sql, scope_params = project_scope()
+    mine_sql = " AND t.assignee_id = ?" if external else ""
+    mine_param = (session["user_id"],) if external else ()
     projects = db.execute(
         "SELECT p.*, u.name AS owner_name, "
-        "(SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.done = 0) AS open_tasks, "
-        "(SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS total_tasks, "
+        f"(SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.done = 0{mine_sql}) AS open_tasks, "
+        f"(SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id{mine_sql}) AS total_tasks, "
         # open tasks past their date: a rollout inside its SLA can still need attention (critique 10 Oct)
-        "(SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.done = 0 AND t.due_date < ?) AS late_tasks, "
-        "(SELECT MIN(t.due_date) FROM tasks t WHERE t.project_id = p.id AND t.done = 0 AND t.due_date < ?) AS late_since "
+        f"(SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.done = 0 AND t.due_date < ?{mine_sql}) AS late_tasks, "
+        f"(SELECT MIN(t.due_date) FROM tasks t WHERE t.project_id = p.id AND t.done = 0 AND t.due_date < ?{mine_sql}) AS late_since "
         "FROM projects p JOIN users u ON u.id = p.owner_id "
-        f"WHERE p.deleted_at IS NULL AND {PROJECT_OPEN_SQL}{project_scope()[0]} ORDER BY p.updated_at DESC",
-        (local_today().isoformat(), local_today().isoformat(), *project_scope()[1]),
+        f"WHERE p.deleted_at IS NULL AND {PROJECT_OPEN_SQL}{scope_sql} ORDER BY p.updated_at DESC",
+        (*mine_param, *mine_param, today_iso, *mine_param, today_iso, *mine_param, *scope_params),
     ).fetchall()
     stage_lists = stages_for_projects([p["id"] for p in projects])
     mine = my_project_ids(session["user_id"])
@@ -1293,7 +1307,7 @@ def api_plan(project_id):
             for k in ("base_start", "base_end", "slip_days", "sla_days", "planned_days"):
                 s.pop(k, None)
             s["forecast_reason"] = None   # it names the internal task that holds the stage
-        d["health"] = {"rag": d["health"]["rag"], "reasons": [], "confidence": d["health"]["confidence"]}
+        d["health"] = {"rag": d["health"]["rag"], "reasons": []}
         d["finish"] = {k: v for k, v in d["finish"].items() if k in ("forecast", "planned", "target", "vs_target_days", "days_to_target")}
         d["changes"], d["baseline_at"] = [], None
     d["project"] = {"id": project["id"], "name": project["name"], "start_date": project["start_date"], "target_end_date": project["target_end_date"]}
@@ -1580,7 +1594,7 @@ def api_search():
         ("scope", "/projects/{pid}#scope", f"SELECT s.project_id, p.name AS project_name, s.title || ': ' || COALESCE(s.detail, '') || ' ' || COALESCE(s.note, '') AS text, p.updated_at AS at "
                                            f"FROM scope_items s JOIN projects p ON p.id = s.project_id WHERE p.deleted_at IS NULL{scope_sql} AND (s.title LIKE ? ESCAPE '\\' OR s.detail LIKE ? ESCAPE '\\' OR s.note LIKE ? ESCAPE '\\')"),
         ("document", "/projects/{pid}", f"SELECT d.project_id, p.name AS project_name, d.filename || ': ' || t.text AS text, d.uploaded_at AS at FROM doc_text t "
-                                        f"JOIN documents d ON d.id = t.document_id AND d.deleted_at IS NULL JOIN projects p ON p.id = d.project_id "
+                                        f"JOIN documents d ON d.id = t.document_id AND d.deleted_at IS NULL AND d.review_status = 'accepted' JOIN projects p ON p.id = d.project_id "
                                         f"LEFT JOIN doc_categories c ON c.name = d.category WHERE p.deleted_at IS NULL{scope_sql} AND t.text LIKE ? ESCAPE '\\'"
                                         f"{' AND COALESCE(c.partners, 0) = 1' if external else ''}"),
     )

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { chip, filterSelect, th, td } from "@/lib/ui"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { ArrowDown, ArrowUp, ExternalLink, LayoutGrid, List, Search } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -66,7 +66,7 @@ export default function Projects({ user }: { user: User }) {
   function search(e: FormEvent<HTMLFormElement>) { e.preventDefault(); update({ q: String(new FormData(e.currentTarget).get("q") ?? "").trim() || null }) }
   const filtered = Boolean(params.get("q") || params.get("view") || params.get("stage") || params.get("delivery_mode") || [...params.keys()].some((k) => k.startsWith("field.")))
   const noRows = filtered ? <>No rollouts match this filter. <button type="button" className="text-primary-text hover:underline" onClick={() => setParams({})}>Clear filters</button></>
-    : <>No rollouts yet.{data?.can_create && user.role !== "Viewer" && <> <a href="/projects/new" className="text-primary-text hover:underline">Create the first one</a></>}</>
+    : <>No rollouts yet.{data?.can_create && user.role !== "Viewer" && <> <Link to="/projects/new" className="text-primary-text hover:underline">Create the first one</Link></>}</>
 
   if (error) return <LoadError message={error} />
   if (!data) return <PageSkeleton />
@@ -132,15 +132,15 @@ export default function Projects({ user }: { user: User }) {
                 <li key={r.id} className="grid grid-cols-1 content-start gap-3 panel p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <a href={`/projects/${r.id}`} title={r.name} className="block truncate text-[14px] font-medium hover:underline">{r.name}</a>
+                      <Link to={`/projects/${r.id}`} title={r.name} className="block truncate text-[14px] font-medium hover:underline">{r.name}</Link>
                       <p className="truncate text-[12px] text-muted-foreground" title={`${r.client} · ${r.owner_name}`}>{r.client} · {r.owner_name}</p>
                     </div>
                     <TeamStack people={r.team} className="flex shrink-0" />
                   </div>
-                  <a href={`/board?rollout=${r.id}`} className="grid grid-cols-1 gap-2" title="Open on the flow">
+                  <Link to={`/board?rollout=${r.id}`} className="grid grid-cols-1 gap-2" title="Open on the flow">
                     <Stepper stages={r.stages} index={r.stage_index} state={r.state} selected={false} />
                     <span className={cn("truncate text-[13px] font-medium", r.closed && "text-muted-foreground")}>{r.stage} <span className="font-normal text-muted-foreground">· stage {r.stage_index + 1} of {r.stages.length}</span></span>
-                  </a>
+                  </Link>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
                     <span className="h-1.5 w-16 rounded-full bg-muted" aria-hidden><span className="block h-1.5 rounded-full bg-ok-line" style={{ width: `${r.total_tasks ? (done / r.total_tasks) * 100 : 0}%` }} /></span>
                     <span className="tabular-nums">{r.total_tasks ? `${done} of ${r.total_tasks} tasks done` : "No tasks yet"}</span>
@@ -174,17 +174,17 @@ export default function Projects({ user }: { user: User }) {
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted">
                   <td className={td}>
                     {/* a long unbroken name wraps anywhere rather than widening the table */}
-                    <a href={`/projects/${r.id}`} className="font-medium wrap-anywhere hover:underline">{r.name}</a>
+                    <Link to={`/projects/${r.id}`} className="font-medium wrap-anywhere hover:underline">{r.name}</Link>
                     <span className="block text-[12px] text-muted-foreground wrap-anywhere sm:hidden">{r.client}</span>
                   </td>
                   <td className={cn(td, "hidden wrap-anywhere sm:table-cell")}>{r.client}</td>
                   <td className={cn(td, "hidden whitespace-nowrap text-muted-foreground lg:table-cell")}>{r.po_number ?? "—"}</td>
                   <td className={td}>
-                    <a href={`/board?rollout=${r.id}`} className="flex items-center gap-3" title="Open on the flow">
+                    <Link to={`/board?rollout=${r.id}`} className="flex items-center gap-3" title="Open on the flow">
                       <span className="w-24 shrink-0"><Stepper compact stages={r.stages} index={r.stage_index} state={r.state} selected={false} /></span>
                       <span className={cn("truncate text-[13px] font-medium", r.closed && "text-muted-foreground")}>{r.stage}</span>
                       <StateChip state={r.state} target={r.target_end_date} />
-                    </a>
+                    </Link>
                   </td>
                   <td className={cn(td, "hidden md:table-cell")}>{r.owner_name}</td>
                   <td className={cn(td, "hidden text-muted-foreground xl:table-cell")}>{r.delivery_mode}</td>

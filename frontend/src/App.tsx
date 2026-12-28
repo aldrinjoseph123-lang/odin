@@ -67,6 +67,7 @@ function HandOffToFlask() {
 function Protected({ children }: { children: (user: User) => React.ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [messages, setMessages] = useState<string[]>([])
+  const [schedulerStale, setSchedulerStale] = useState<number | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => {
@@ -84,13 +85,14 @@ function Protected({ children }: { children: (user: User) => React.ReactNode }) 
         setPrefUser(next.id)
         installDrafts(next.id)   // their own words from before a sign-out come back; anyone else's are deleted (lib/drafts.ts)
         setUser((prev) => prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next)
+        setSchedulerStale(s.scheduler_stale_minutes)
         if (s.messages?.length) setMessages(s.messages)
       }
     }).catch(() => setFailed(true))   // a page already shown keeps showing; a first load says so
   }, [pathname])
   if (!user && failed) return <main className="min-h-svh bg-background pt-8"><LoadError message="Odin is not answering just now (it may be restarting). Try again in a moment." /></main>
   if (!user) return null
-  return <AppShell user={user} messages={messages} onDismiss={() => setMessages([])}>{children(user)}</AppShell>
+  return <AppShell user={user} messages={messages} schedulerStaleMinutes={schedulerStale} onDismiss={() => setMessages([])}>{children(user)}</AppShell>
 }
 
 // One record per address: a new :id (or a new ?from= on the form) mounts the
@@ -127,8 +129,8 @@ export default function App() {
         <Route path="/projects" element={<Protected>{(user) => <Projects user={user} />}</Protected>} />
         <Route path="/projects/new" element={<Protected>{(user) => <Remount search><ProjectForm user={user} /></Remount>}</Protected>} />
         <Route path="/projects/:id/edit" element={<Protected>{(user) => <Remount><ProjectForm user={user} /></Remount>}</Protected>} />
-        <Route path="/projects/:id/signoff" element={<Protected>{(user) => <Suspense fallback={<PageSkeleton />}><Signoff user={user} /></Suspense>}</Protected>} />
-        <Route path="/projects/:id/report" element={<Protected>{(user) => <Suspense fallback={<PageSkeleton />}><Report user={user} /></Suspense>}</Protected>} />
+        <Route path="/projects/:id/signoff" element={<Protected>{(user) => <Remount><Suspense fallback={<PageSkeleton />}><Signoff user={user} /></Suspense></Remount>}</Protected>} />
+        <Route path="/projects/:id/report" element={<Protected>{(user) => <Remount><Suspense fallback={<PageSkeleton />}><Report user={user} /></Suspense></Remount>}</Protected>} />
         <Route path="/reports/all" element={<Protected>{(user) => <Suspense fallback={<PageSkeleton />}><ReportAll user={user} /></Suspense>}</Protected>} />
         <Route path="/projects/:id" element={<Protected>{(user) => <Remount><Project user={user} /></Remount>}</Protected>} />
         <Route path="/users" element={<Protected>{(user) => <SettingsLayout user={user}>{admin(<Users user={user} />)}</SettingsLayout>}</Protected>} />

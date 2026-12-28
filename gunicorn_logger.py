@@ -8,7 +8,7 @@ request logs are outside Odin's reach.
 """
 import re
 
-SECRET_PATH = re.compile(r"/(guest|join|auth/link|auth/reset|api/join)/[^/?\s\"]+")
+SECRET_PATH = re.compile(r"/(guest|join|auth/link|auth/reset|api/join|feeds/calendar)/[^/?\s\"]+")
 
 
 def redact(text):

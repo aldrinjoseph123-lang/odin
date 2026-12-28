@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react"
+import { Link } from "react-router-dom"
 import { Trash2 } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { Notice } from "@/components/Notice"
@@ -237,7 +238,7 @@ function DryRunResult({ d }: { d: DryRun }) {
         <ul className="grid gap-1">
           {d.matches.map((m) => (
             <li key={m.project_id} className="flex flex-wrap gap-x-2">
-              <a href={`/projects/${m.project_id}`} className="font-medium hover:underline">{m.name}</a>
+              <Link to={`/projects/${m.project_id}`} className="font-medium hover:underline">{m.name}</Link>
               <span className="text-muted-foreground">{m.client} · {plural(m.times, "time")} · latest: {m.last}</span>
             </li>
           ))}

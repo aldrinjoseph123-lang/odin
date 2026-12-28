@@ -176,14 +176,14 @@ def build(project, audience="internal"):
 
 def _customer_cut(d):
     """What the live customer copy and a saved version's customer view both
-    leave out (PRODUCT.md, "Customer copy"): the health's reasons, the
-    baseline and slip, the stage SLAs and lengths, the dwell against them,
-    late counts, the team and the internal sections. In place."""
+    leave out (PRODUCT.md, "Customer copy"): the health's reasons and
+    confidence, the baseline and slip, the stage SLAs and lengths, the dwell
+    against them, late counts, the team and the internal sections. In place."""
     d["audience"] = "customer"
-    d["health"] = customer_health(d)   # first: it reads the stages' SLAs
+    d["health"] = customer_health(d)
     d["baseline_at"] = None   # the baseline is an internal yardstick
     for s in d.get("stages", []):
-        for k in ("base_start", "base_end", "slip_days", "sla_days", "planned_days"):
+        for k in ("base_start", "base_end", "slip_days", "sla_days", "planned_days", "actual_days", "suggested_start", "suggested_end"):
             s.pop(k, None)
         s["forecast_reason"] = None   # it names the internal task that holds the stage
     d["finish"] = {k: v for k, v in d.get("finish", {}).items() if k in ("forecast", "target", "vs_target_days", "days_to_target")}
@@ -199,21 +199,20 @@ def _customer_cut(d):
 
 def customer_health(d):
     """The colour a customer sees, worked out again from what they may see:
-    only the RAID items marked for them count, and the baseline (an internal
-    yardstick) does not, so a hidden blocker never turns their report red.
-    No reasons: the customer's health is the word. Works on live data and on
-    a saved snapshot alike."""
+    customer-visible dates, blockers, and RAID items only — internal SLA
+    overruns and the baseline never turn their report amber or red.
+    No reasons or confidence: the customer's health is the word."""
     h = d["health"]
     if h["rag"] == "done":
-        return {"rag": "done", "reasons": [], "confidence": h.get("confidence")}
-    stages = d.get("stages", [])
+        return {"rag": "done", "reasons": []}
+    stages = [{**s, "sla_days": None} for s in d.get("stages", [])]
     cur = next((i for i, s in enumerate(stages) if s.get("status") == "current"), 0)
     finish = {**d.get("finish", {}), "vs_baseline_days": None}
     finish.setdefault("vs_target_days", None); finish.setdefault("target", None)
     risks = [r for r in d.get("raid", []) if r.get("customer_visible") and r.get("open")]
     today = date.fromisoformat(d["today"]) if d.get("today") else local_today()
     rag = plan_service._health(None, stages, cur, finish, risks, today, False, d.get("has_plan"))["rag"]
-    return {"rag": rag, "reasons": [], "confidence": h.get("confidence")}
+    return {"rag": rag, "reasons": []}
 
 
 def customer_words(project_id, words, snapshot=None):

@@ -2,7 +2,7 @@
 by the model from the rollout's week, for the project manager to edit and
 save. Fallback: the template draft (report_data.draft_words) the report page
 has always offered."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from services.ai import AIFeature, register
 from services.ai.graders import facts_kept, finds, max_words, never_says, no_health_colours, reject_health_colours
@@ -43,7 +43,7 @@ def gather(project_id):
                     "percent_complete": d["pct_complete"], "health": PLAN_WORDS.get(d["health"]["rag"], d["health"]["rag"]),
                     "target_date": _fmt(f.get("target")), "forecast_finish": _fmt(f.get("forecast")),
                     "days_late_against_target": f.get("vs_target_days")},
-        "current_stage": {"name": project["stage"], "days_in_stage": cur["actual_days"] if cur else None},
+        "current_stage": {"name": project["stage"], "days_in_stage": (today - date.fromisoformat(cur["actual_start"][:10])).days if cur and cur.get("actual_start") else None},
         "this_week": {
             "notes": [{"date": _fmt(n["created_at"]), "stage": n["stage"], "text": n["note"][:500]} for n in d["history"]["notes"] if n["created_at"][:10] >= week_ago][:10],
             "stage_moves": [{"date": _fmt(m["created_at"]), "from": m["prev_stage"], "to": m["stage"]} for m in moves],

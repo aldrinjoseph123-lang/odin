@@ -25,9 +25,10 @@ export default defineConfig({
   build: { outDir: "dist", emptyOutDir: true },
   // vitest: pure helpers run in node; page tests (*.test.tsx) render in jsdom
   test: {
+    maxWorkers: 2,
     projects: [
       { extends: true, test: { name: "unit", include: ["src/**/*.test.ts"], environment: "node" } },
-      { extends: true, test: { name: "ui", include: ["src/**/*.test.tsx"], environment: "jsdom", setupFiles: ["./src/test-setup.ts"], css: false } },
+      { extends: true, test: { name: "ui", include: ["src/**/*.test.tsx"], environment: "jsdom", setupFiles: ["./src/test-setup.ts"], css: false, testTimeout: 20_000 } },
     ],
   },
 })

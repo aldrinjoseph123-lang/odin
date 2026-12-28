@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import scheduler
-from test_app import app_module, db_module
+from test_app import STRONG_PASSWORD, app_module, db_module
 from test_fix_logic import FixBase
 
 
@@ -46,7 +46,7 @@ class ResetBackupTestCase(OpsBase):
         writer.executemany("INSERT INTO status_notes (project_id, stage, note, author, created_at) VALUES (1, 'x', ?, 't', '2026-10-01')",
                            [(f"n{i}",) for i in range(100)])
         writer.commit(); writer.close()
-        with patch.object(reset_data, "DB_PATH", db_module.DB_PATH), patch.object(reset_data, "UPLOAD_DIR", tempfile.mkdtemp()), \
+        with patch.object(db_module, "UPLOAD_DIR", tempfile.mkdtemp()), \
                 patch.object(sys, "argv", ["reset_data.py", "--yes"]), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(reset_data.main(), 0)
         held.close()
@@ -185,6 +185,22 @@ class HealthTestCase(OpsBase):
             os.chmod(db_module.DB_PATH, 0o644)
         self.assertEqual(r.status_code, 503)
         self.assertIn("cannot be read or written", r.get_data(as_text=True))
+
+    def test_scheduler_param_and_admin_session_flag_stale_heartbeat(self):
+        c = app_module.app.test_client()
+        self.assertEqual(c.get("/healthz?scheduler=1").status_code, 503)
+        scheduler.beat()
+        self.assertEqual(c.get("/healthz?scheduler=1").status_code, 200)
+        old = (datetime.utcnow() - timedelta(seconds=scheduler.SCHEDULER_STALE_SECONDS + 120)).isoformat()
+        self.sql("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", scheduler.HEARTBEAT, old)
+        self.assertEqual(c.get("/healthz").status_code, 200)   # plain probe stays 200
+        self.assertEqual(c.get("/healthz?scheduler=1").status_code, 503)
+        self.assertEqual(c.get("/healthz?scheduler=1", environ_base={"REMOTE_ADDR": "203.0.113.1"}).status_code, 503)
+        admin, _ = self._api_client()
+        self.assertGreaterEqual(admin.get("/api/session").get_json()["scheduler_stale_minutes"], 12)
+        self._make_user("mem", "Member")
+        mem, _ = self._api_client("mem", STRONG_PASSWORD)
+        self.assertNotIn("scheduler_stale_minutes", mem.get("/api/session").get_json())
 
 
 class RequestIdTestCase(OpsBase):

@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useState } from "react"
+import { Fragment, useEffect } from "react"
+import { useLoad } from "@/lib/useLoad"
 import { PageHeader } from "@/components/PageHeader"
 import { filterSelect, th, td } from "@/lib/ui"
 import { EmptyState } from "@/components/EmptyState"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { buttonVariants } from "@/components/ui/button"
-import { ApiError, audit, type AuditData, type User } from "@/lib/api"
+import { audit, type AuditData, type User } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { Pager } from "@/components/Pager"
 import { DatePicker } from "@/components/DatePicker"
@@ -15,15 +16,9 @@ import { PageSkeleton, LoadError } from "@/components/PageSkeleton"
 
 export default function Audit(_props: { user: User }) {
   const [params, setParams] = useSearchParams()
-  const [data, setData] = useState<AuditData | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const query = params.toString()
-  useEffect(() => {
-    document.title = "Audit log · Odin"
-    let live = true   // only the latest filter's answer is shown
-    audit(query).then((d) => { if (live) { setData(d); setError(null) } }).catch((e) => { if (live) setError(e instanceof ApiError ? e.message : "Could not load the audit log") })
-    return () => { live = false }
-  }, [query])
+  const { data, error } = useLoad<AuditData>(`audit:${query}`, () => audit(query), { keep: true })
+  useEffect(() => { document.title = "Audit log · Odin" }, [])
   function update(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params)
     next.delete("page")
@@ -33,7 +28,7 @@ export default function Audit(_props: { user: User }) {
   function goto(page: number) { const n = new URLSearchParams(params); n.set("page", String(page)); setParams(n) }
   const filtered = ["user", "action", "project_id", "from", "to"].some((k) => params.get(k))
 
-  if (error) return <LoadError message={error} />
+  if (error) return <LoadError message={error.message} />
   if (!data) return <PageSkeleton />
 
   return (
@@ -75,7 +70,7 @@ export default function Audit(_props: { user: User }) {
                 <td className={td}>
                   {/* the name when there is one; "Rollout 40" only when the record has none */}
                   {r.resource_type && !r.resource_name && <span className="text-muted-foreground">{actionText(r.resource_type)} </span>}
-                  {r.resource_type === "project" && r.resource_id ? <a href={`/projects/${r.resource_id}`} className="font-medium wrap-anywhere hover:underline">{r.resource_name ?? `Rollout #${r.resource_id}`}</a>
+                  {r.resource_type === "project" && r.resource_id ? <Link to={`/projects/${r.resource_id}`} className="font-medium wrap-anywhere hover:underline">{r.resource_name ?? `Rollout #${r.resource_id}`}</Link>
                     : r.resource_name ? <span className="wrap-anywhere">{r.resource_name}</span> : r.resource_id ? <span className="text-muted-foreground">{r.resource_id}</span> : null}
                 </td>
                 <td className={cn(td, "max-w-md wrap-anywhere")}>{r.details}</td>

@@ -47,7 +47,7 @@ describe("Pending intake", () => {
   })
 
   it("confirms with the PO file and goes to the new rollout", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("button", { name: "Confirm Branch SD-WAN" }))
     expect(screen.getByText("it@hooli.example")).toBeInTheDocument()
@@ -63,7 +63,7 @@ describe("Pending intake", () => {
   })
 
   it("asks someone who cannot move stages to name a project manager, and shows a refusal in place", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     vi.mocked(api.pendingIntake).mockImplementation(async () => meta({ can_lead: false }))
     vi.mocked(api.confirmIntake).mockRejectedValueOnce(new api.ApiError(400, "Attach the Client PO document to confirm the rollout"))
     mount()
@@ -77,7 +77,7 @@ describe("Pending intake", () => {
   })
 
   it("will not confirm for a role that may not", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     vi.mocked(api.pendingIntake).mockImplementation(async () => meta({ can_confirm: false }))
     mount()
     await user.click(await screen.findByRole("button", { name: "Confirm Branch SD-WAN" }))
@@ -86,7 +86,7 @@ describe("Pending intake", () => {
   })
 
   it("on the rollout's own page: says it waits, confirms in place, and offers Discard only to who may delete", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const confirmed = vi.fn()
     render(<MemoryRouter><IntakeBanner projectId={7} canDiscard={false} onConfirmed={confirmed} /></MemoryRouter>)
     expect(await screen.findByText(/A deal from crm-prod \(CRM-9\), waiting for a project manager/)).toBeInTheDocument()
@@ -97,7 +97,7 @@ describe("Pending intake", () => {
   })
 
   it("corrects the details before confirming, in the lane and on the rollout's page", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const changed = vi.fn()
     render(<MemoryRouter><PendingIntake rows={[row]} onChanged={changed} /></MemoryRouter>)
     await user.click(await screen.findByRole("button", { name: "Edit details of Branch SD-WAN" }))

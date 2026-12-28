@@ -23,14 +23,14 @@ const mount = () => {
 
 describe("the ? shortcut sheet (B6)", () => {
   it("opens on ? and lists the shortcuts", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.keyboard("?")
     expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument()
     expect(screen.getByText("List, Kanban, Gantt, Calendar")).toBeInTheDocument()
   })
   it("stays shut while typing in a field", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(screen.getByLabelText("Any field"))
     await user.keyboard("?")
@@ -38,7 +38,7 @@ describe("the ? shortcut sheet (B6)", () => {
     expect(screen.getByLabelText("Any field")).toHaveValue("?")
   })
   it("is switched off with the single-key shortcuts, but the account menu still opens it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     localStorage.setItem("odin.pref.0.shortcut.slash", "false")
     mount()
     await user.keyboard("?")

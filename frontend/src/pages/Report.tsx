@@ -49,15 +49,16 @@ export default function Report({ user }: { user: User }) {
   const [share, setShare] = useState(false)   // Save and share: the rollout's Customer contacts get a mail with a link to their copy
   // the words belong to a version, not to the audience or the template: switching
   // those keeps what is typed (review P2-30); a new version, or a save, brings its own
-  const wordsOf = useRef<number | null | undefined>(undefined)
+  const wordsOf = useRef<string | undefined>(undefined)
+  const wordKey = `${id}:${v ?? ""}`
   const fresh = useRef(false)
   useEffect(() => {
     if (!r) return
-    if (fresh.current || wordsOf.current !== v) setWords({ summary: r.words.summary ?? "", next_steps: r.words.next_steps ?? "", asks: r.words.asks ?? "" })
+    if (fresh.current || wordsOf.current !== wordKey) setWords({ summary: r.words.summary ?? "", next_steps: r.words.next_steps ?? "", asks: r.words.asks ?? "" })
     fresh.current = false
-    wordsOf.current = v
+    wordsOf.current = wordKey
     document.title = `Report · ${r.project.name} · Odin`
-  }, [r])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, wordKey])
   const missing = failed?.status === 404 || failed?.status === 403
   const error = !failed ? null : missing && v ? "That version of the report does not exist."
     : missing && user.kind === "external" ? "No report has been published for this rollout yet."

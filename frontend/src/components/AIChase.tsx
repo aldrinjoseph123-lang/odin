@@ -30,7 +30,8 @@ export function AIChase({ projectId }: { projectId: number }) {
   async function copyReminder() {
     setNote(await copyText(reminderText(waiting, contact?.name)) ? { text: "Copied a reminder. Paste it into your mail." } : { text: "Could not copy: select the text and copy it.", bad: true })
   }
-  const mailto = sug && contact?.email ? `mailto:${contact.email}?subject=${encodeURIComponent(sug.payload.subject)}&body=${encodeURIComponent(sug.payload.body)}` : null
+  const safeEmail = contact?.email && /^[^\s?&#<>",;]+@[^\s?&#<>",;]+$/.test(contact.email.trim()) ? encodeURIComponent(contact.email.trim()).replace(/%40/g, "@") : null
+  const mailto = sug && safeEmail ? `mailto:${safeEmail}?subject=${encodeURIComponent(sug.payload.subject)}&body=${encodeURIComponent(sug.payload.body)}` : null
   return (
     <section className="panel p-4" aria-labelledby="waiting-h">
       <PanelTitle n={false} id="waiting-h" hint={contact ? contact.name : "no customer contact on the team yet"}>Waiting on the customer</PanelTitle>

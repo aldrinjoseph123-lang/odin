@@ -9,7 +9,7 @@ const stan = { id: 7, name: "Stan Ger", username: "stan", email: "stan@corp.exam
 
 describe("Decline a sign-up", () => {
   it("sends the reason on one line and closes once it is saved", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const send = vi.fn(async () => true), onClose = vi.fn()
     render(<DeclineDialog u={stan} busy={false} send={send} onClose={onClose} />)
     await user.type(screen.getByLabelText(/Reason/), "not on the team")
@@ -19,7 +19,7 @@ describe("Decline a sign-up", () => {
   })
 
   it("declines without a reason, and caps it at 300 characters", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const send = vi.fn(async () => false)
     render(<DeclineDialog u={stan} busy={false} send={send} onClose={() => {}} />)
     expect(screen.getByLabelText(/Reason/)).toHaveAttribute("maxlength", "300")

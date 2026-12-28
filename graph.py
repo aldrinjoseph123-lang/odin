@@ -39,7 +39,7 @@ def _env(key):
 
 
 def _db():
-    db = sqlite3.connect(DB_PATH)
+    db = sqlite3.connect(DB_PATH, timeout=30)
     db.row_factory = sqlite3.Row
     return db
 
@@ -48,8 +48,10 @@ def _db_setting(key):
     if not os.path.exists(DB_PATH):
         return ""
     db = _db()
-    row = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-    db.close()
+    try:
+        row = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    finally:
+        db.close()
     return row["value"] if row else ""
 
 

@@ -574,10 +574,10 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
   // (finished ones first) until someone asks to see them all.
   const [flowWidth, measure] = useWidth<HTMLOListElement>()
   const [showAll, setShowAll] = useState(false)
-  useEffect(() => { setShowAll(false) }, [d.id])
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  useEffect(() => { setShowAll(false); setComment(""); setErr(null) }, [d.id])
   async function decide(decision: "approved" | "declined") {
     if (!d.approval) return
     // a decline cannot be taken back: ask, and say what it does (sim roles-9)
@@ -667,8 +667,8 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
             {closed && <span className="rounded-md bg-ok-soft px-2 py-1 text-[12px] font-medium text-ok">Closed{closedOn ? ` on ${fmtDate(closedOn)}` : ""}</span>}
             {/* the project page shows the plan's verdict in its title row instead (one health, not two) */}
             {!closed && !standalone && <StateChip state={d.state} text={stateText({ state: d.state, days_in_stage: d.stages[d.stage_index]?.days ?? null, over_by: d.over_by, target_end_date: d.target_end_date })} />}
-            {!standalone && report && <a href={`/projects/${d.id}/report`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Report</a>}
-            {!standalone && <a href={`/projects/${d.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Open rollout <ExternalLink className="h-3.5 w-3.5" /></a>}
+            {!standalone && report && <Link to={`/projects/${d.id}/report`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Report</Link>}
+            {!standalone && <Link to={`/projects/${d.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Open rollout <ExternalLink className="h-3.5 w-3.5" /></Link>}
             {onClose && <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close this rollout (Esc)" title="Close (Esc)"><X className="h-4 w-4" /></Button>}
           </div>
         </div>
@@ -801,7 +801,7 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
           </section>
         )}
         {d.can_move && d.next_stage && !d.signoff?.needed && (
-          <MoveConfirm d={d} quiet={workFirst} heading={H} onStale={() => void reload()} onMoved={async (text, undo) => { onMoved(text, undo); await reload() }} />
+          <MoveConfirm key={d.id} d={d} quiet={workFirst} heading={H} onStale={() => void reload()} onMoved={async (text, undo) => { onMoved(text, undo); await reload() }} />
         )}
         {!workFirst && nextUpPanel}
         <section className="panel p-3">
@@ -821,7 +821,7 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
       {/* who and what happened: under the flowchart on wide screens, after the rail otherwise;
           the project page has its own Team and Notes panels, so it leaves this out */}
       {!standalone && <div className="grid grid-cols-1 content-start gap-4 text-[13px] md:grid-cols-2 xl:col-start-1 xl:row-start-2">
-        {canNote && <NoteBox id={d.id} staff={report} after={reload} />}
+        {canNote && <NoteBox key={d.id} id={d.id} staff={report} after={reload} />}
         <section>
           <H className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-nav-fg"><UserRound className="h-3.5 w-3.5" /> Team</H>
           <ul className="grid grid-cols-1 gap-2">
@@ -833,7 +833,7 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
               </li>
             ))}
           </ul>
-          {!standalone && <a href={`/projects/${d.id}#team`} className="mt-2 inline-block text-[12px] text-primary-text hover:underline">Manage team</a>}
+          {!standalone && <Link to={`/projects/${d.id}#team`} className="mt-2 inline-block text-[12px] text-primary-text hover:underline">Manage team</Link>}
         </section>
         {d.recent_notes.length > 0 && (
           <section className="min-w-0">

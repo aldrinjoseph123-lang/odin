@@ -177,7 +177,7 @@ def api_project_ai(project_id, key):
         return jsonify(available=False, reason="Not available to you on this rollout", label=feature.label, options=None, suggestion=None, job=None)
     db = get_db()
     row = db.execute("SELECT * FROM ai_suggestions WHERE project_id = ? AND feature = ? AND status = 'new' ORDER BY id DESC LIMIT 1", (project_id, key)).fetchone()
-    job = db.execute("SELECT id, feature, status, error, result, requested_by, created_at, started_at FROM ai_jobs WHERE kind = 'feature' AND feature = ? AND project_id = ? "
+    job = db.execute("SELECT id, kind, feature, status, error, result, requested_by, created_at, started_at FROM ai_jobs WHERE kind = 'feature' AND feature = ? AND project_id = ? "
                      "ORDER BY id DESC LIMIT 1", (key, project_id)).fetchone()
     reason = gate(key, db)
     if reason is None and not role_has_permission(session.get("role", "Viewer"), "edit_project"):

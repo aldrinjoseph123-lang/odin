@@ -40,7 +40,7 @@ describe("People › Workload", () => {
   })
 
   it("filters by name and to the heavy or over", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await screen.findByRole("heading", { level: 1 })
     expect(names()).toHaveLength(3)

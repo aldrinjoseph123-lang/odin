@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe("MilestonesPanel", () => {
   it("lists what is open with the missed one in words, and the reached ones under All", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     expect(await screen.findByText("Pilot go-live")).toBeInTheDocument()
     expect(screen.getByText("1 missed")).toBeInTheDocument()
@@ -44,7 +44,7 @@ describe("MilestonesPanel", () => {
   })
 
   it("marks one reached from the row, and reopens a reached one", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("button", { name: "Mark Pilot go-live reached" }))
     await waitFor(() => expect(api.saveMilestone).toHaveBeenCalledWith(4, { name: "Pilot go-live", date: "2026-10-20", stage: "Deployment", customer_visible: true, done: true }, 1))
@@ -55,7 +55,7 @@ describe("MilestonesPanel", () => {
   })
 
   it("adds a milestone: name, a day from the calendar, a stage, and whether the customer sees it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("button", { name: "Add" }))
     const save = screen.getByRole("button", { name: "Save" })
@@ -71,7 +71,7 @@ describe("MilestonesPanel", () => {
   })
 
   it("edits and deletes; the server's refusal stays in the dialog", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByText("Security review"))
     expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true")   // nothing changed yet
@@ -93,7 +93,7 @@ describe("MilestonesPanel", () => {
     expect(screen.queryByRole("button", { name: /reached$/ })).toBeNull()
     cleanup()
     api.milestones.mockResolvedValue(data({ can_delete: false }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByText("Pilot go-live"))
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull()

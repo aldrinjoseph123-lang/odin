@@ -14,7 +14,7 @@ describe("Quick-add a task on My work", () => {
   beforeEach(() => vi.mocked(api.addTask).mockClear())
 
   it("adds to the picked rollout's current stage, assigned to me, then clears", async () => {
-    const user = userEvent.setup(), added = vi.fn()
+    const user = userEvent.setup({ delay: null }), added = vi.fn()
     render(<QuickAddTask projects={[p(1, "Alpha", "Survey", true), p(2, "Beta", "Install", true)]} me={7} onAdded={added} />)
     await user.selectOptions(screen.getByLabelText("Rollout for the new task"), "2")
     await user.type(screen.getByLabelText("New task title"), "  Book the crane ")

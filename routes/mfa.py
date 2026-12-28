@@ -62,6 +62,27 @@ def api_two_step():
                    recovery_left=mfa.recovery_left(u) if mfa.enabled(u) else 0, password=bool(u["password_hash"] and "$" in u["password_hash"]))
 
 
+def _check_mfa_throttled(u, code, wrong="That code is not right", confirm=False):
+    """Rate-limit account-page MFA checks per account; end session on login_max_attempts."""
+    from core import end_session
+    from policies import policy
+    from security import failed_attempts, record_login_attempt
+    key = f"mfa:{u['id']}"
+    limit = policy("login_max_attempts")
+    if failed_attempts(key) < limit:
+        result = mfa.confirm_setup(u["id"], code) if confirm else mfa.check(u, code)
+        if result is not None:
+            get_db().execute("DELETE FROM login_attempts WHERE username = ?", (key,))
+            get_db().commit()
+            return result, None
+    record_login_attempt(key, success=False)
+    if failed_attempts(key) < limit:
+        return None, wrong
+    audit_log("session_ended", "user", u["id"], u["username"], "too many wrong two-step codes")
+    end_session()
+    return None, "Too many wrong codes: you have been signed out. Sign in again."
+
+
 @app.route("/api/account/two-step/setup", methods=["POST"])
 @login_required
 def api_two_step_setup():
@@ -72,9 +93,11 @@ def api_two_step_setup():
     if wrong := recheck_password(u, _text(body.get("password")), "Your password is not right"):
         return jsonify(error=wrong), 400
     # replacing a working authenticator takes it too (or a recovery code): the password alone is not two steps
-    if mfa.enabled(u) and mfa.check(u, _text(body.get("code"))) is None:
-        audit_log("mfa_setup_refused", "user", u["id"], u["username"], "replacing the authenticator without a current code")
-        return jsonify(error="Two-step sign-in is on: enter a code from your current authenticator, or a recovery code"), 400
+    if mfa.enabled(u):
+        _, mfa_err = _check_mfa_throttled(u, _text(body.get("code")), "Two-step sign-in is on: enter a code from your current authenticator, or a recovery code")
+        if mfa_err:
+            audit_log("mfa_setup_refused", "user", u["id"], u["username"], "replacing the authenticator without a current code")
+            return jsonify(error=mfa_err), 400
     audit_log("mfa_setup_started", "user", session["user_id"], session.get("user_name"))
     return jsonify(mfa.start_setup(session["user_id"]))
 
@@ -82,10 +105,11 @@ def api_two_step_setup():
 @app.route("/api/account/two-step/confirm", methods=["POST"])
 @login_required
 def api_two_step_confirm():
-    replacing = mfa.enabled(_me())
-    codes = mfa.confirm_setup(session["user_id"], _text(json_body().get("code")))
-    if codes is None:
-        return jsonify(error="That code is not right. Scan the code again, or check the time on your phone."), 400
+    u = _me()
+    replacing = mfa.enabled(u)
+    codes, mfa_err = _check_mfa_throttled(u, _text(json_body().get("code")), "That code is not right. Scan the code again, or check the time on your phone.", confirm=True)
+    if mfa_err:
+        return jsonify(error=mfa_err), 400
     session["must_enroll_mfa"] = False
     if replacing:
         # a new authenticator: every other session ends, this one carries on (as "sign out of other devices")
@@ -106,9 +130,8 @@ def _proof(u, body):
     """Password and a current code: what turning off or new codes need."""
     if wrong := recheck_password(u, _text(body.get("password")), "Your password is not right"):
         return wrong
-    if mfa.check(u, _text(body.get("code"))) is None:
-        return "That code is not right"
-    return None
+    _, mfa_err = _check_mfa_throttled(u, _text(body.get("code")), "That code is not right")
+    return mfa_err
 
 
 @app.route("/api/account/two-step/off", methods=["POST"])

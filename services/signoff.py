@@ -506,10 +506,18 @@ def view(row, staff, partner_cut=False):
     if staff:
         d.update(signed_ip=row["signed_ip"], signed_agent=row["signed_agent"], counter_ip=row["counter_ip"], counter_agent=row["counter_agent"])
     if partner_cut:
+        proj = d["content"].get("project", {})
+        po = proj.get("po_number")
         for k in ("po_number", "po_date", "partner_name"):
-            d["content"].get("project", {}).pop(k, None)
+            proj.pop(k, None)
+        if po and isinstance(po, str) and len(po) >= 3:
+            for tk in ("intro", "closing", "statement", "summary", "terms"):
+                if isinstance(d["content"].get(tk), str) and po in d["content"][tk]:
+                    d["content"][tk] = d["content"][tk].replace(po, "[redacted]")
         if isinstance(d["content"].get("signer"), dict):
             d["content"]["signer"] = {k: v for k, v in d["content"]["signer"].items() if k != "email"}
+        for k in ("link_issued_by", "link_issued_at", "waived_by", "waiver_reason"):
+            d[k] = None
         d["signer_email"] = None
         d["signature"] = d["counter_signature"] = None
     return d

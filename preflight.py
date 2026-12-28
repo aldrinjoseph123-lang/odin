@@ -149,6 +149,23 @@ def _public_url():
     return PASS, row[0]
 
 
+@check("Off-server backup destination", setting=True)
+def _offsite_backup():
+    from db import DB_PATH
+    if not os.path.exists(DB_PATH):
+        return PASS, "no database yet — configure off-server backups after first sign-in"
+    db = sqlite3.connect(DB_PATH)
+    try:
+        from policies import policy
+        enabled = [label for key, label in (("dest_onedrive", "OneDrive"), ("dest_sharepoint", "SharePoint"), ("dest_share", "network share"))
+                   if policy(key, db)]
+    finally:
+        db.close()
+    if not enabled:
+        return WARN, "none enabled — backups stay only on this server's disk unless a hypervisor/VM backup copies them off-box"
+    return PASS, ", ".join(enabled)
+
+
 def main(update=False):
     print("Odin pre-flight\n" + "-" * 60)
     failures = warnings = 0

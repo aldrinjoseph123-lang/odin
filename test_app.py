@@ -12,6 +12,11 @@ from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 
 from flask.testing import FlaskClient
+import werkzeug.security
+
+# Q1: production uses Werkzeug's default 1,000,000 iterations; lowering it in
+# tests only cuts password hashing out of test setup without touching app code.
+werkzeug.security.DEFAULT_PBKDF2_ITERATIONS = 1000
 
 # the first admin's password (db.init_db makes a random one otherwise, review A22)
 os.environ.setdefault("ODIN_ADMIN_PASSWORD", "changeme")
@@ -126,6 +131,9 @@ def isolate_uploads(test):
     data = patch.object(db_module, "DATA_DIR", tempfile.mkdtemp())   # template logos (brand/) and the like
     data.start()
     test.addCleanup(data.stop)
+    av = patch.object(db_module, "AVATAR_DIR", tempfile.mkdtemp())
+    av.start()
+    test.addCleanup(av.stop)
     # graph.py opens the database by its own path: point it at this test's
     # database, never the developer's odin.db
     import graph
@@ -3801,8 +3809,9 @@ class ContactsAndProjectMetaTestCase(unittest.TestCase):
             with patch("graph.send_mail", return_value=(True, None)) as mail, patch("graph.post_teams_webhook", return_value=(True, None)) as hook:
                 sent, failed, message = weekly_report.send()
                 self.assertFalse(mail.called)   # queued: the outbox sends it, and tries again when Microsoft fails
+                self.assertFalse(hook.called)
                 from services import outbox
-                self.assertEqual(outbox.drain(), 3)
+                self.assertEqual(outbox.drain(), 4)
         self.assertEqual((sent, failed), (3, []))
         subject, body = mail.call_args.args[1], mail.call_args.args[2]
         self.assertTrue(subject.startswith("Odin weekly report"))
@@ -5741,9 +5750,15 @@ class WeeklyWordsTestCase(AITestBase):
             for key in FEATURES:                                         # this test is about one feature
                 if key != "weekly_words":
                     db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '0')", (f"ai.feature.{key}",))
+            db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('policy.report_days', 'Thu')")
             db.commit()
             with patch("services.ai.health.work_once", return_value=None):
-                tick(db, now_local=datetime(2026, 10, 8, 3, 31))
+                tick(db, now_local=datetime(2026, 10, 6, 3, 31))   # Tue: not a report day -> weekly_words skipped
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM ai_jobs WHERE kind = 'feature' AND status = 'queued'").fetchone()[0], 0)
+            db.execute("DELETE FROM settings WHERE key = 'ai.night.last_date'")
+            db.commit()
+            with patch("services.ai.health.work_once", return_value=None):
+                tick(db, now_local=datetime(2026, 10, 8, 3, 31))   # Thu: report day -> queued
             self.assertEqual(db.execute("SELECT COUNT(*) FROM ai_jobs WHERE kind = 'feature' AND status = 'queued'").fetchone()[0], 1)
             self.server.answers = [self.GOOD]
             work_once(db)

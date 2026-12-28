@@ -10,7 +10,7 @@ vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api"
 describe("WhatsNew", () => {
   it("shows the release's changes once and remembers Got it", async () => {
     api.whatsNew.mockResolvedValue({ show: true, version: "2.0.0", title: "Odin 2.0", items: ["Daily summaries", "Calendar feed"] })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<WhatsNew staff />)
     const card = await screen.findByRole("region", { name: "What's new in Odin 2.0.0" })
     expect(card).toHaveTextContent("Daily summaries")

@@ -371,7 +371,7 @@ export default function Signoff(_props: { user: User }) {
       )}
 
       <div className="mt-4">
-        {composing ? <Composer key={template ?? 0} d={d} id={id} onSent={done} template={template} onTemplate={(t) => setParams(t ? { template: String(t) } : {}, { replace: true })} /> : cur ? (
+        {composing ? <Composer key={`${id}:${template ?? 0}`} d={d} id={id} onSent={done} template={template} onTemplate={(t) => setParams(t ? { template: String(t) } : {}, { replace: true })} /> : cur ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
             <Document v={cur} />
             <aside className="grid grid-cols-1 content-start gap-3 print:hidden lg:sticky lg:top-4">
@@ -379,7 +379,7 @@ export default function Signoff(_props: { user: User }) {
                 <section className="panel p-4">
                   <PanelTitle n={false} className="mb-1">{d.can.sign ? "Your signature" : "Countersign"}</PanelTitle>
                   <p className="mb-3 text-[13px] text-muted-foreground">{d.can.sign ? "Read the document, then sign. You can send it back with comments instead." : `${cur.signer_name} signed for ${cur.content.project.client}. Countersign to complete it.`}</p>
-                  <SignForm who={d.me.name} client={cur.content.project.client} counter={d.can.countersign} onDone={done} busy={busy} setBusy={setBusy} id={id} version={cur.version} canReject={d.can.sign} />
+                  <SignForm key={`${id}:${cur.version}`} who={d.me.name} client={cur.content.project.client} counter={d.can.countersign} onDone={done} busy={busy} setBusy={setBusy} id={id} version={cur.version} canReject={d.can.sign} />
                 </section>
               )}
               {!d.can.sign && !d.can.countersign && (cur.status === "sent" || cur.status === "signed") && (
@@ -387,7 +387,7 @@ export default function Signoff(_props: { user: User }) {
                   {cur.status === "sent" ? `Waiting for ${cur.content.signer?.name} to sign.` : `Waiting for ${cur.content.countersigner?.name} to countersign.`}
                 </section>
               )}
-              {d.can.withdraw && cur.status === "sent" && <SignerLink id={id} version={cur.version} name={cur.content.signer?.name ?? "the signatory"} />}
+              {d.can.withdraw && cur.status === "sent" && <SignerLink key={`${id}:${cur.version}`} id={id} version={cur.version} name={cur.content.signer?.name ?? "the signatory"} />}
               {(d.can.upload || d.can.withdraw) && (
                 <section className="panel grid grid-cols-1 gap-2 p-4">
                   <PanelTitle n={false} className="mb-0">If the customer signs on paper</PanelTitle>

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router-dom"
 import { RuleEditor } from "./RuleEditor"
 import type { RulesData } from "@/lib/api"
 import { BLANK_RULE } from "@/lib/rules"
@@ -31,7 +32,7 @@ afterEach(cleanup)
 
 describe("RuleEditor", () => {
   it("builds a rule in three columns and saves it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onSave = vi.fn()
     render(<RuleEditor data={data} start={BLANK_RULE} busy={false} onSave={onSave} onCancel={() => {}} />)
     expect(screen.getByRole("region", { name: "When" })).toBeInTheDocument()
@@ -58,7 +59,7 @@ describe("RuleEditor", () => {
   })
 
   it("asks for a field and an optional value when a field being set starts it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onSave = vi.fn()
     render(<RuleEditor data={data} start={BLANK_RULE} busy={false} onSave={onSave} onCancel={() => {}} />)
     await user.type(screen.getByLabelText("Name"), "Moved to KSA")
@@ -71,8 +72,8 @@ describe("RuleEditor", () => {
   })
 
   it("dry runs the rule as written and says what it replayed", async () => {
-    const user = userEvent.setup()
-    render(<RuleEditor data={data} start={{ ...BLANK_RULE, name: "Try" }} busy={false} onSave={() => {}} onCancel={() => {}} />)
+    const user = userEvent.setup({ delay: null })
+    render(<MemoryRouter><RuleEditor data={data} start={{ ...BLANK_RULE, name: "Try" }} busy={false} onSave={() => {}} onCancel={() => {}} /></MemoryRouter>)
     await user.click(screen.getByRole("button", { name: "Dry run" }))
     const out = await screen.findByRole("region", { name: "Dry run" })
     expect(api.dryRunRule).toHaveBeenCalledWith(expect.objectContaining({ name: "Try", event: "stage_entered" }))

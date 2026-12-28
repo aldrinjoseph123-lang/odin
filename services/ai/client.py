@@ -76,7 +76,11 @@ def is_local(url):
 
 
 def _private(ip):
-    return ip.is_private or ip.is_loopback or ip.is_link_local
+    if getattr(ip, "ipv4_mapped", None) is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+        return False
+    return ip.is_private or ip.is_loopback
 
 
 def address_problem(url, allow_external):

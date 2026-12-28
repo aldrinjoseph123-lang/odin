@@ -76,7 +76,14 @@ def _audit_once(db, token, action, status, message):
 
 
 def refuse(db, token, status, message, deal_id=None, result="refused"):
-    """A refused call: logged in intake_calls and (bounded) in the audit trail. Commits."""
+    """A refused call: logged in intake_calls and (bounded) in the audit trail. Commits.
+    At most one rate_limited row per token per minute so a flood does not commit on
+    every 429 or push real calls out of the bounded log."""
+    if result == "rate_limited":
+        since = (_now() - timedelta(minutes=1)).isoformat()
+        if db.execute("SELECT 1 FROM intake_calls WHERE token_name = ? AND result = 'rate_limited' AND at > ? LIMIT 1",
+                      (token, since)).fetchone():
+            return
     log_call(db, token, status, result, deal_id, detail=message)
     _audit_once(db, token, "intake_refused", status, message)
 
