@@ -123,6 +123,10 @@ def user_set_role(user_id):
         # the role follows the kind of account: partners stay External, staff never become it
         flash("External is the role of partner accounts only; staff take Admin, Member, Contributor or Viewer", "error")
         return redirect(url_for("users"))
+    from routes.sso import has_break_glass_admin, sso_enforced
+    if sso_enforced() and user["role"] == "Admin" and role != "Admin" and user["password_login"] and not has_break_glass_admin(db, exclude_user_id=user_id):
+        flash("Keep at least one admin who can sign in with a password while Microsoft sign-in is required", "error")
+        return redirect(url_for("users"))
     # the role rides in the session cookie: end their sessions so it takes effect now, not at their next sign-in
     db.execute("UPDATE users SET role = ?, session_epoch = session_epoch + 1 WHERE id = ?", (role, user_id))
     db.commit()
@@ -146,6 +150,10 @@ def user_set_active(user_id):
     if user["pending"]:
         # the switch would skip the approval: no role chosen, no rollout joined, still "waiting" (review P3-15)
         flash("This person is waiting for approval: use Approve or Decline on the Users page", "error")
+        return redirect(url_for("users"))
+    from routes.sso import has_break_glass_admin, sso_enforced
+    if not active and sso_enforced() and user["role"] == "Admin" and user["password_login"] and not has_break_glass_admin(db, exclude_user_id=user_id):
+        flash("Keep at least one admin who can sign in with a password while Microsoft sign-in is required", "error")
         return redirect(url_for("users"))
     handover = None
     if request.form.get("handover_to"):

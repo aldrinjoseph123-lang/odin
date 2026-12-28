@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { usePref } from "@/lib/usePref"
 import { PageHeader } from "@/components/PageHeader"
 import { toast } from "@/lib/toast"
@@ -54,6 +54,8 @@ export default function Account({ user }: { user: User }) {
     const m = await account(); setMe(m); setEmail(m.email ?? ""); setName(m.name)
     accountEmail().then(setMailCheck).catch(() => setMailCheck(null))
   }
+  const reloadTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => { if (reloadTimer.current) window.clearTimeout(reloadTimer.current) }, [])
   useEffect(() => {
     document.title = "Account · Odin"
     load().catch((e) => setError(e instanceof ApiError ? e.message : "Could not load your account."))   // test report UX-8: it hung on the skeleton
@@ -89,6 +91,7 @@ export default function Account({ user }: { user: User }) {
     <div className="px-5 pb-6 pt-4">
       <PageHeader title="Account" lede={`${me.name} · ${me.username}${me.kind === "external" ? ` · ${user.external_role === "Customer" ? "customer" : "partner"} access` : ""}`} />
       {me.must_change_password && <Alert className="mt-3"><AlertDescription>Set a new password before continuing. The one you were given is a shared secret.</AlertDescription></Alert>}
+      {user.must_enroll_mfa && <Alert className="mt-3"><AlertDescription>Turn on two-step verification below before continuing. Your role requires it.</AlertDescription></Alert>}
       {/* two columns that fill top to bottom (a grid left a hole under the short panels); the panels keep their order and numbers */}
       <div className="mt-3 grid grid-cols-1 gap-4 lg:block lg:columns-2 lg:[&>*]:mb-4 lg:[&>*]:break-inside-avoid">
         <section className="grid grid-cols-1 content-start gap-3 panel p-4">
@@ -145,7 +148,7 @@ export default function Account({ user }: { user: User }) {
             </div>
           </div>
         </form>
-        <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) void send("/account/name", { name: name.trim() }, () => window.setTimeout(() => window.location.reload(), 400)) }} className="grid grid-cols-1 content-start gap-2 panel p-4">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) void send("/account/name", { name: name.trim() }, () => { if (reloadTimer.current) window.clearTimeout(reloadTimer.current); reloadTimer.current = window.setTimeout(() => window.location.reload(), 400) }) }} className="grid grid-cols-1 content-start gap-2 panel p-4">
           <PanelTitle className="mb-0" hint="as others see it">Name</PanelTitle>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label="Your name" className="h-8 text-[13px]" />
           <div><Button type="submit" size="sm" loading={busy} disabled={!name.trim() || name.trim() === me.name}>Save name</Button></div>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, type FormEvent } from "react"
 import { chip, filterSelect, th, td } from "@/lib/ui"
 import { Link, useSearchParams } from "react-router-dom"
 import { ArrowDown, ArrowUp, ExternalLink, LayoutGrid, List, Search } from "lucide-react"
@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Stepper } from "@/components/Stepper"
 import { StateChip } from "@/components/StateChip"
 import { TeamStack } from "@/components/TeamStack"
-import { ApiError, projects, type ProjectsData, type User } from "@/lib/api"
+import { projects, type User } from "@/lib/api"
+import { useLoad } from "@/lib/useLoad"
 import { cn } from "@/lib/utils"
 import { EmptyState } from "@/components/EmptyState"
 import { Segmented } from "@/components/Segmented"
@@ -39,15 +40,10 @@ type Layout = "table" | "cards"
 export default function Projects({ user }: { user: User }) {
   useEffect(() => { document.title = "Rollouts · Odin" }, [])
   const [params, setParams] = useSearchParams()
-  const [data, setData] = useState<ProjectsData | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [layout, pickLayout] = usePref<Layout>("projects.layout", "table")   // table or cards: remembered per person in this browser
   const query = params.toString()
-  useEffect(() => {
-    let live = true   // a slower answer to an older query must not replace the newer one
-    projects(query).then((d) => { if (live) { setData(d); setError(null) } }).catch((e) => { if (live) setError(e instanceof ApiError ? e.message : "Could not load rollouts") })
-    return () => { live = false }
-  }, [query])
+  const { data, error: loadError } = useLoad(`projects:${query}`, () => projects(query), { keep: true })
+  const error = loadError?.message ?? null
 
   // change some keys, drop the page (a new filter starts at the top)
   function update(changes: Record<string, string | null>) {

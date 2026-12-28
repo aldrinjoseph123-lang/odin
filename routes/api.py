@@ -236,7 +236,7 @@ def _sso_view():
     client_id, tenant, secret = sso_config()
     return {"client_id": client_id or None, "tenant_id": tenant or None, "has_secret": bool(secret), "configured": sso_configured(),
             "enforced": sso_enforced(), "redirect_uri": external_url("sso_callback"),
-            "password_admins": get_db().execute("SELECT COUNT(*) FROM users WHERE role = 'Admin' AND active = 1 AND password_login = 1").fetchone()[0]}
+            "password_admins": get_db().execute("SELECT COUNT(*) FROM users WHERE role = 'Admin' AND active = 1 AND kind = 'internal' AND password_login = 1 AND password_hash LIKE '%$%'").fetchone()[0]}
 
 
 @app.route("/api/settings/templates/<int:template_id>/tasks", methods=["GET", "PUT"])
@@ -923,7 +923,7 @@ def api_project(project_id):
                        "review": d["review_status"]}
                       for d in db.execute("SELECT * FROM documents WHERE project_id = ? AND deleted_at IS NULL ORDER BY uploaded_at DESC", (project_id,))
                       if d["category"] not in hidden_docs and not (external and d["review_status"] != "accepted")],
-        "doc_categories": get_doc_category_names(),
+        "doc_categories": [c for c in get_doc_category_names() if c not in hidden_docs],
         "users": [{"id": u["id"], "name": u["name"]} for u in db.execute("SELECT id, name FROM users WHERE active = 1 AND kind = 'internal' ORDER BY name")] if can_manage else [],
         "roles": [r for r in PROJECT_ROLES if r not in (PROJECT_MANAGER, "Customer")], "external_roles": list(EXTERNAL_PROJECT_ROLES),
         "can": {

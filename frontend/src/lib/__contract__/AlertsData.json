@@ -3,20 +3,8 @@
  "page": 1,
  "rows": [
   {
-   "alert_type": "blocker_open",
-   "created_at": "2026-10-29T10:27:45.940700",
-   "description": null,
-   "id": 13,
-   "project_id": 3,
-   "project_name": "Firewall refresh - Initech",
-   "resolved": false,
-   "resolved_at": null,
-   "severity": "critical",
-   "title": "Blocker still open"
-  },
-  {
    "alert_type": "project_overdue",
-   "created_at": "2026-10-29T07:27:45.940700",
+   "created_at": "2026-01-01T00:00:00",
    "description": null,
    "id": 1,
    "project_id": 4,
@@ -25,6 +13,18 @@
    "resolved_at": null,
    "severity": "critical",
    "title": "Rollout overdue"
+  },
+  {
+   "alert_type": "blocker_open",
+   "created_at": "2026-01-01T00:00:00",
+   "description": null,
+   "id": 15,
+   "project_id": 6,
+   "project_name": "Firewall refresh - Hooli",
+   "resolved": false,
+   "resolved_at": null,
+   "severity": "critical",
+   "title": "Blocker still open"
   }
  ],
  "show_resolved": false,

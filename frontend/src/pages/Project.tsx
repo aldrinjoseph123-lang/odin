@@ -127,10 +127,10 @@ export default function Project({ user }: { user: User }) {
           return <span className="flex min-w-0 items-center gap-2"><RagPill rag={due ? "amber" : health.rag} />{reasons[0] && <span className="truncate text-[13px] text-muted-foreground" title={reasons.join(" · ")}>{reasons[0]}</span>}</span>
         })()}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <a href={`/board?rollout=${id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>On the flow</a>
-          {staff && user.permissions.includes("view_reports") && <a href={`/projects/${id}/report`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Report</a>}
-          {can.create && <a href={`/projects/new?from=${id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Duplicate</a>}
-          {can.manage && <a href={`/projects/${id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>Edit</a>}
+          <Link to={`/board?rollout=${id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>On the flow</Link>
+          {staff && user.permissions.includes("view_reports") && <Link to={`/projects/${id}/report`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Report</Link>}
+          {can.create && <Link to={`/projects/new?from=${id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Duplicate</Link>}
+          {can.manage && <Link to={`/projects/${id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>Edit</Link>}
           {/* the rare and the destructive live behind ⋯, not at the end of the page */}
           {can.manage && (x.guest_links_enabled || can.delete_project) && (
             <DropdownMenu>

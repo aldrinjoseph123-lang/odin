@@ -61,12 +61,16 @@ def integrations_connect():
 @app.route("/integrations/callback")
 @permission_required("manage_integrations")
 def integrations_callback():
-    error = request.args.get("error_description") or request.args.get("error")
+    error = request.args.get("error")
     if error:
-        flash(f"Microsoft sign-in failed: {error}", "error")
+        from security import clean_text
+        code = clean_text(error, 60)
+        audit_log("connect_microsoft365_failed", details=f"error {code}")
+        flash("Microsoft sign-in failed — try again", "error")
         return redirect(url_for("settings"))
     expected_state = session.pop("ms_oauth_state", None)
-    if not expected_state or request.args.get("state") != expected_state:
+    got_state = request.args.get("state", "")
+    if not expected_state or not secrets.compare_digest(got_state, expected_state):
         flash("Sign-in session expired or mismatched — click Connect again", "error")
         return redirect(url_for("settings"))
     code = request.args.get("code")
@@ -84,7 +88,6 @@ def integrations_callback():
 @app.route("/integrations/disconnect", methods=["POST"])
 @permission_required("manage_integrations")
 def integrations_disconnect():
-    audit_log("disconnect_microsoft365")
     graph.disconnect()
     audit_log("disconnect_microsoft365")
     flash("Disconnected from Microsoft 365")

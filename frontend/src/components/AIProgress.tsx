@@ -15,7 +15,7 @@ export function AIProgress({ job, doing, poll }: { job: NonNullable<ProjectAI<un
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t) }, [])
   const { pct, text } = aiProgress(job, now)
   return (
-    <div className="mt-3 grid grid-cols-1 gap-2" role="status" aria-live="polite">
+    <div className="mt-3 grid grid-cols-1 gap-2">
       <div className="flex items-center gap-2 text-[13px]">
         <Spinner className="size-4 text-muted-foreground" />
         {doing && <span className="font-medium">{doing}</span>}

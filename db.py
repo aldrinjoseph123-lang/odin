@@ -99,6 +99,19 @@ def touch_project(db, project_id):
     db.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (datetime.utcnow().isoformat(), project_id))
 
 
+# Every table with a project_id column belongs in exactly one of these two lists
+# (checked by test_v18_meta.py): rows in PROJECT_CHILD_TABLES are deleted when a
+# project is purged; rows in PROJECT_NULL_TABLES keep living with project_id NULL.
+PROJECT_CHILD_TABLES = (
+    "doc_text", "ai_calls", "signoffs", "scope_items", "project_field_values",
+    "status_notes", "csat", "task_answers", "task_links", "tasks", "alerts",
+    "documents", "project_stages", "project_participants", "project_reports",
+    "stage_approvals", "notifications", "plan_changes", "raid_items",
+    "milestones", "rule_runs", "ai_jobs", "ai_suggestions", "rollout_watch",
+)
+PROJECT_NULL_TABLES = ("signup_links", "lessons", "intake_calls")
+
+
 def cleanup_soft_deletes(db=None):
     """Permanently remove rows older than the undo window, and everything that
     hangs off them.
@@ -136,7 +149,7 @@ def cleanup_soft_deletes(db=None):
             db.execute(f"UPDATE signup_links SET project_id = NULL, project_role = NULL WHERE project_id IN ({marks})", doomed)
             db.execute(f"UPDATE lessons SET project_id = NULL WHERE project_id IN ({marks})", doomed)   # the lesson stays in the library
             db.execute(f"UPDATE intake_calls SET project_id = NULL WHERE project_id IN ({marks})", doomed)   # the log of the call stays, trimmed with the log
-            for table in ("doc_text", "ai_calls", "signoffs", "scope_items", "project_field_values", "status_notes", "csat", "task_answers", "task_links", "tasks", "alerts", "documents", "project_stages", "project_participants", "project_reports", "stage_approvals", "notifications", "plan_changes", "raid_items", "milestones", "rule_runs", "ai_jobs", "ai_suggestions", "rollout_watch"):
+            for table in PROJECT_CHILD_TABLES:
                 db.execute(f"DELETE FROM {table} WHERE project_id IN ({marks})", doomed)
 
         gone_docs = "SELECT id FROM documents WHERE deleted_at IS NOT NULL AND deleted_at < ?"
@@ -172,11 +185,12 @@ def _purge_orphans(db):
     their children. Everything removed here is unreachable by definition: no
     project row means no page can ever display it.
     """
-    for table in ("doc_text", "signoffs", "scope_items", "project_field_values", "status_notes", "csat", "task_answers", "task_links", "tasks", "alerts", "project_stages", "project_participants", "project_reports", "stage_approvals", "notifications", "plan_changes", "raid_items", "milestones", "rule_runs", "ai_jobs", "ai_suggestions", "rollout_watch"):
-        column = "project_id"
+    for table in PROJECT_CHILD_TABLES:
+        if table == "documents":   # files are swept only in cleanup_soft_deletes alongside their rows
+            continue
         db.execute(
-            f"DELETE FROM {table} WHERE {column} IS NOT NULL "
-            f"AND {column} NOT IN (SELECT id FROM projects)"
+            f"DELETE FROM {table} WHERE project_id IS NOT NULL "
+            "AND project_id NOT IN (SELECT id FROM projects)"
         )
     db.execute("UPDATE intake_calls SET project_id = NULL WHERE project_id IS NOT NULL AND project_id NOT IN (SELECT id FROM projects)")
     # an account that signed up through a project's link keeps no pointer to a project that is gone

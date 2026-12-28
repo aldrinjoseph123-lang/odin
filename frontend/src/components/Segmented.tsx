@@ -11,9 +11,10 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 }) {
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0
-    if (!step || disabled) return
+    if (!step || disabled || options.length === 0) return
     e.preventDefault()
-    const i = (options.findIndex((o) => o.value === value) + step + options.length) % options.length
+    const cur = options.findIndex((o) => o.value === value)
+    const i = cur < 0 ? (step > 0 ? 0 : options.length - 1) : (cur + step + options.length) % options.length
     onChange(options[i].value)
     ;(e.currentTarget.children[i] as HTMLElement | undefined)?.focus()
   }

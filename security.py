@@ -297,10 +297,18 @@ def content_matches_extension(file):
     signatures = FILE_SIGNATURES.get(ext)
     if not signatures and ext not in TEXT_TYPES:
         return True
-    head = file.stream.read(TEXT_SNIFF_BYTES if ext in TEXT_TYPES else 8)
+    head = file.stream.read(TEXT_SNIFF_BYTES if ext in TEXT_TYPES else 12 if ext == "webp" else 8)
     file.stream.seek(0)
     if ext in TEXT_TYPES:   # a program or archive renamed to .txt holds NUL bytes; text does not, unless it is
-        return b"\x00" not in head or head.startswith(UTF16_MARKS)   # UTF-16 (Excel's "Unicode Text"), which says so first
+        if head.startswith(UTF16_MARKS):   # UTF-16 (Excel's "Unicode Text"): decode and ensure no U+0000 code unit
+            even = head[:len(head) - (len(head) % 2)]
+            try:
+                return "\x00" not in even.decode("utf-16")
+            except UnicodeDecodeError:
+                return False
+        return b"\x00" not in head
+    if ext == "webp":
+        return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
     return any(head.startswith(sig) for sig in signatures)
 
 

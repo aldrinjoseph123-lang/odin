@@ -499,7 +499,9 @@ class MicrosoftOAuthConnectTestCase(unittest.TestCase):
     def test_callback_surfaces_microsoft_error(self):
         resp = self.client.get("/integrations/callback?error=access_denied&error_description=User+declined")
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("User declined", flashed(self.client))
+        msg = flashed(self.client)
+        self.assertIn("Microsoft sign-in failed", msg)
+        self.assertNotIn("User declined", msg)
 
     @patch("app.graph.complete_connection", return_value=(True, "admin@company.com"))
     @patch("app.graph.build_authorize_url", return_value="https://login.microsoftonline.com/fake-authorize")

@@ -426,6 +426,7 @@ function Kanban<T>({
         if (isColumn(over.id)) {
           overIndex = overItems.length
         }
+        if (activeIndex < 0 || overIndex < 0) return
 
         const newActiveItems = [...activeItems]
         const newOverItems = [...overItems]

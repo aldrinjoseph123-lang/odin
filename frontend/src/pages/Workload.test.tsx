@@ -32,9 +32,9 @@ describe("People › Workload", () => {
     mount()
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Workload")
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Person", "This week", "Week of 9 Nov", "Week of 16 Nov", "Week of 23 Nov"])
-    const link = screen.getByRole("link", { name: /Week of 2 Nov: 34 h of 30 h \(113 %\).*Over capacity$/ })
+    const link = screen.getByRole("link", { name: /This week: 34 h of 30 h \(113 %\).*Over capacity$/ })
     expect(link).toHaveAttribute("href", "/people/2")                       // click through to the tasks
-    expect(screen.getByRole("link", { name: /^Week of 2 Nov: 28 h of 30 h.*Heavy$/ })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /^This week: 28 h of 30 h.*Heavy$/ })).toBeInTheDocument()
     expect(screen.getByText(/12 h a week \(own\)/)).toBeInTheDocument()
     expect(screen.getByText("1 over capacity · 1 heavy")).toBeInTheDocument()
   })

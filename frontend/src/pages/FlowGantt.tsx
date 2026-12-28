@@ -162,24 +162,26 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto border-t border-border" role="table" aria-label="Rollouts on a timeline" aria-rowcount={lines.length + 1}>
         <div style={{ width: LEFT + span * px }} className="relative">
           {/* the time axis: months (or quarters' months) over days or Mondays */}
-          <div className="sticky top-0 z-20 flex h-12 border-b border-border bg-card" role="row" aria-rowindex={1}>
-            <div className="sticky left-0 z-10 grid shrink-0 grid-cols-[1fr_104px_24px_56px] items-end gap-2 border-r border-border bg-card px-3 pb-2 text-[12px] text-muted-foreground" style={{ width: LEFT }} role="columnheader">
-              <span>Rollout</span><span>Stage</span><span className="relative"><span className="sr-only">Owner</span></span><span className="whitespace-nowrap text-right">Target</span>
-            </div>
-            <div className="relative h-full" style={{ width: span * px }} role="columnheader">
-              <span className="sr-only">Timeline</span>
-              {/* each month's name sticks at the left edge while any of it is in view, so the first visible month is always named (P2-50) */}
-              {months.map((m, i) => (
-                <span key={m} className="absolute top-1" style={{ left: x(m), width: x(months[i + 1] ?? addDays(t1, 1)) - x(m) }} aria-hidden>
-                  <span className="sticky inline-block whitespace-nowrap pl-1 text-[12px] font-medium" style={{ left: LEFT }}>{monthName(m)} {m.slice(0, 4)}</span>
-                </span>
-              ))}
-              {(dense ? mondays : days).map((d) => (
-                <span key={d} aria-hidden className={cn("absolute bottom-1 text-center text-[11px] tabular-nums text-muted-foreground", d === data.today && "font-semibold text-foreground")}
-                  style={{ left: x(d), width: dense ? 7 * px : px }}>
-                  {zoom === "week" ? `${weekday(d)[0]} ${Number(d.slice(8))}` : Number(d.slice(8))}
-                </span>
-              ))}
+          <div role="rowgroup" className="sticky top-0 z-20">
+            <div className="flex h-12 border-b border-border bg-card" role="row" aria-rowindex={1}>
+              <div className="sticky left-0 z-10 grid shrink-0 grid-cols-[1fr_104px_24px_56px] items-end gap-2 border-r border-border bg-card px-3 pb-2 text-[12px] text-muted-foreground" style={{ width: LEFT }} role="columnheader">
+                <span>Rollout</span><span>Stage</span><span className="relative"><span className="sr-only">Owner</span></span><span className="whitespace-nowrap text-right">Target</span>
+              </div>
+              <div className="relative h-full" style={{ width: span * px }} role="columnheader">
+                <span className="sr-only">Timeline</span>
+                {/* each month's name sticks at the left edge while any of it is in view, so the first visible month is always named (P2-50) */}
+                {months.map((m, i) => (
+                  <span key={m} className="absolute top-1" style={{ left: x(m), width: x(months[i + 1] ?? addDays(t1, 1)) - x(m) }} aria-hidden>
+                    <span className="sticky inline-block whitespace-nowrap pl-1 text-[12px] font-medium" style={{ left: LEFT }}>{monthName(m)} {m.slice(0, 4)}</span>
+                  </span>
+                ))}
+                {(dense ? mondays : days).map((d) => (
+                  <span key={d} aria-hidden className={cn("absolute bottom-1 text-center text-[11px] tabular-nums text-muted-foreground", d === data.today && "font-semibold text-foreground")}
+                    style={{ left: x(d), width: dense ? 7 * px : px }}>
+                    {zoom === "week" ? `${weekday(d)[0]} ${Number(d.slice(8))}` : Number(d.slice(8))}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
           {/* days off shaded, Mondays ruled, today drawn through every row */}
@@ -188,6 +190,7 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
             {mondays.map((d) => <span key={d} className="absolute inset-y-0 w-px bg-border" style={{ left: x(d) }} />)}
             <span className="absolute inset-y-0 w-[1.5px] bg-foreground" style={{ left: x(data.today) + px / 2 }} />
           </div>
+          <div role="rowgroup">
           {lines.map((line, n) => {
             const r = line.r
             if (line.kind === "rollout") {
@@ -270,6 +273,7 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
             )
           })}
           {lines.length === 0 && <p className="sticky left-0 px-5 py-10 text-[13px] text-muted-foreground">No rollout matches this filter.</p>}
+          </div>
         </div>
       </div>
       {edit && <SavePlan edit={edit} cal={cal} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load() }} />}
@@ -292,6 +296,7 @@ function SavePlan({ edit, cal, onClose, onSaved }: { edit: Edit; cal: GanttData[
   const changes = changedStages(base, after)
   const now = after[e.index]
   async function save() {
+    if (e.mode === "pick" && e.start && e.end && e.start > e.end) { setErr("The end date cannot be before the start date."); return }
     if (e.row.baselined && !reason.trim()) { setErr("Say why the dates move: it goes in the plan's log."); return }
     setBusy(true); setErr(null)
     try {
@@ -310,7 +315,7 @@ function SavePlan({ edit, cal, onClose, onSaved }: { edit: Edit; cal: GanttData[
         <div className="grid gap-3 text-[13px]">
           {e.mode === "pick" && (
             <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1 text-[12px] text-muted-foreground">Start<DatePicker value={e.start!} onChange={(v) => setE({ ...e, start: v || e.start })} label="Planned start" className="w-full" /></label>
+              <label className="grid gap-1 text-[12px] text-muted-foreground">Start<DatePicker value={e.start!} onChange={(v) => { const next = v || e.start; setE({ ...e, start: next, end: next && e.end && next > e.end ? next : e.end }) }} label="Planned start" className="w-full" /></label>
               <label className="grid gap-1 text-[12px] text-muted-foreground">End<DatePicker value={e.end!} onChange={(v) => setE({ ...e, end: v || e.end })} label="Planned end" min={e.start} className="w-full" /></label>
             </div>
           )}

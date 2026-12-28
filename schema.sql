@@ -470,3 +470,172 @@ CREATE TABLE IF NOT EXISTS rollout_watch (
     created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, project_id)
 );
+CREATE INDEX IF NOT EXISTS idx_rollout_watch_project ON rollout_watch (project_id, mode);
+
+-- Tables migrated in earlier releases (kept idempotent in db.py migrate_db()
+-- for older databases; listed here so schema.sql defines every table).
+
+CREATE TABLE IF NOT EXISTS stage_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS stage_template_stages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id INTEGER NOT NULL REFERENCES stage_templates(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    sla_days INTEGER, gate_tasks INTEGER NOT NULL DEFAULT 0, required_docs TEXT,
+    UNIQUE (template_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS project_stages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    sla_days INTEGER, gate_tasks INTEGER NOT NULL DEFAULT 0, required_docs TEXT, plan_start TEXT, plan_end TEXT, base_start TEXT, base_end TEXT,
+    UNIQUE (project_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_project_stages_position ON project_stages (project_id, position);
+
+CREATE TABLE IF NOT EXISTS project_participants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    role TEXT NOT NULL,
+    added_by INTEGER,
+    added_at TEXT NOT NULL,
+    UNIQUE (project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_participants_user ON project_participants (user_id);
+
+CREATE TABLE IF NOT EXISTS project_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    version INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'text',
+    data TEXT,
+    summary TEXT,
+    next_steps TEXT,
+    asks TEXT,
+    UNIQUE (project_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS stage_approvals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
+    stage TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    requested_by TEXT NOT NULL,
+    requested_at TEXT NOT NULL,
+    decided_by TEXT,
+    decided_at TEXT,
+    comment TEXT,
+    chase_count INTEGER NOT NULL DEFAULT 0,
+    chased_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_approvals_project ON stage_approvals (project_id, id);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    project_id INTEGER REFERENCES projects(id),
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT,
+    link TEXT,
+    actor TEXT,
+    created_at TEXT NOT NULL,
+    read_at TEXT,
+    muted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id, read_at, id);
+CREATE INDEX IF NOT EXISTS idx_notifications_project ON notifications (project_id);
+
+CREATE TABLE IF NOT EXISTS login_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    created_by INTEGER,
+    ip_address TEXT,
+    purpose TEXT NOT NULL DEFAULT 'signin',
+    epoch INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL,
+    ip_address TEXT,
+    attempted_at TEXT NOT NULL,
+    success INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup ON login_attempts (username, ip_address, attempted_at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_at ON login_attempts (attempted_at);
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+    created_by TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+    last_used_at TEXT, revoked_at TEXT, scope TEXT NOT NULL DEFAULT 'read'
+);
+
+CREATE TABLE IF NOT EXISTS backup_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL, finished_at TEXT, trigger TEXT, actor TEXT,
+    file TEXT, size_bytes INTEGER, ok INTEGER NOT NULL DEFAULT 0,
+    restore_ok INTEGER, restore_detail TEXT, destinations TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ai_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL, feature TEXT, project_id INTEGER REFERENCES projects(id),
+    payload TEXT, status TEXT NOT NULL DEFAULT 'queued', requested_by TEXT,
+    created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, result TEXT, error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ai_jobs_status ON ai_jobs (status);
+
+CREATE TABLE IF NOT EXISTS ai_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER, kind TEXT NOT NULL, feature TEXT, model TEXT, fingerprint TEXT, prompt_hash TEXT,
+    state TEXT NOT NULL, seconds REAL, detail TEXT, output TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_checks_feature ON ai_checks (feature, fingerprint, prompt_hash);
+
+CREATE TABLE IF NOT EXISTS ai_suggestions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id), feature TEXT NOT NULL, payload TEXT NOT NULL,
+    inputs_hash TEXT, model TEXT, fingerprint TEXT, prompt_hash TEXT, seconds REAL, job_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'new', created_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ai_suggestions_project ON ai_suggestions (project_id, feature, status);
+
+CREATE TABLE IF NOT EXISTS ai_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, feature TEXT, job_id INTEGER, project_id INTEGER, username TEXT,
+    model TEXT, input_chars INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER, seconds REAL, ok INTEGER NOT NULL, error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ai_calls_at ON ai_calls (at);
+
+CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, last_error TEXT, sent_at TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox (sent_at, next_try_at);
+
+CREATE TABLE IF NOT EXISTS lessons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER REFERENCES projects(id), project_name TEXT NOT NULL,
+    template_id INTEGER, product TEXT, vendor TEXT, client TEXT, kind TEXT NOT NULL, text TEXT NOT NULL, evidence TEXT,
+    created_by TEXT NOT NULL, created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS doc_text (
+    document_id INTEGER PRIMARY KEY REFERENCES documents(id), project_id INTEGER NOT NULL REFERENCES projects(id),
+    chars INTEGER NOT NULL DEFAULT 0, text TEXT, error TEXT, extracted_at TEXT NOT NULL
+);
+

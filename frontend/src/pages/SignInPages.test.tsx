@@ -29,7 +29,7 @@ describe("LinkContinue", () => {
   it("a failed session check says so and the retry enables Continue", async () => {
     api.session.mockRejectedValueOnce(new ApiError(502, "down")).mockResolvedValue({ csrf: "tok", user: null })
     const user = userEvent.setup({ delay: null })
-    render(<LinkContinue />)
+    render(<MemoryRouter><LinkContinue /></MemoryRouter>)
     expect(await screen.findByRole("alert")).toHaveTextContent("has not been used")
     expect(screen.getByRole("button", { name: "Continue to Odin" })).toHaveAttribute("aria-disabled", "true")
     await user.click(screen.getByRole("button", { name: "Try again" }))

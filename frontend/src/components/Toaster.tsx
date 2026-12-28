@@ -5,9 +5,9 @@ import { dismissToast, holdToast, releaseToast, useToasts } from "@/lib/toast"
 export function Toaster() {
   const items = useToasts()
   return (
-    <div aria-live="polite" aria-relevant="additions" className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4">
       {items.map((t) => (
-        <div key={t.id}
+        <div key={t.id} role={t.tone === "bad" ? "alert" : "status"} aria-live={t.tone === "bad" ? "assertive" : "polite"}
           onMouseEnter={() => holdToast(t.id)} onMouseLeave={() => releaseToast(t.id)} onFocus={() => holdToast(t.id)}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) releaseToast(t.id) }}
           className="pointer-events-auto flex max-w-md items-center gap-2 rounded-lg bg-foreground py-2 pl-3 pr-1 text-[13px] text-background shadow-pop animate-in fade-in slide-in-from-bottom-2 duration-200">

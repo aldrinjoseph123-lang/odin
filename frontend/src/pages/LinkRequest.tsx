@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { AuthHeading, AuthLayout } from "@/components/Brand"
@@ -44,7 +44,7 @@ export default function LinkRequest() {
           {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Sending…</> : "Email me a sign-in link"}
         </Button>
       </form>
-      <a href="/login" className="mt-6 inline-flex min-h-11 items-center gap-2 text-[14px] text-primary-text hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Staff sign-in</a>
+      <Link to="/login" className="mt-6 inline-flex min-h-11 items-center gap-2 text-[14px] text-primary-text hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Staff sign-in</Link>
     </AuthLayout>
   )
 }

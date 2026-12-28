@@ -2,19 +2,19 @@
  "activity": {
   "days": [
    {
-    "day": "2026-09-30",
-    "minutes": 18
+    "day": "2026-01-01",
+    "minutes": 0
    },
    {
-    "day": "2026-10-01",
-    "minutes": 118
+    "day": "2026-01-01",
+    "minutes": 122
    }
   ],
   "last_login_at": null,
-  "last_seen_at": "2026-10-28T15:12:45.940700",
-  "month": 1564,
-  "today": 189,
-  "week": 466
+  "last_seen_at": "2026-01-01T00:00:00",
+  "month": 1406,
+  "today": 167,
+  "week": 383
  },
  "can_notify": true,
  "contribution": {
@@ -23,11 +23,11 @@
   "weeks": [
    {
     "done": 0,
-    "week": "2026-09-07"
+    "week": "2026-01-01"
    },
    {
     "done": 0,
-    "week": "2026-09-14"
+    "week": "2026-01-01"
    }
   ]
  },
@@ -46,7 +46,7 @@
    "client": "Umbrella Health",
    "done": 0,
    "done_at": null,
-   "due_date": "2026-10-01",
+   "due_date": "2026-01-01",
    "id": 68,
    "project": "MDR onboarding - Umbrella Health",
    "project_id": 13,
@@ -58,7 +58,7 @@
    "client": "Globex",
    "done": 0,
    "done_at": null,
-   "due_date": "2026-10-14",
+   "due_date": "2026-01-01",
    "id": 95,
    "project": "Email security - Globex",
    "project_id": 20,
@@ -70,10 +70,10 @@
  "projects": [
   {
    "client": "Globex",
-   "days_in_stage": 11.7,
+   "days_in_stage": 10.9,
    "id": 1,
    "name": "EDR Rollout - Globex",
-   "over_by": 6.7,
+   "over_by": 5.9,
    "owner_name": "Admin",
    "role": "Coordinator",
    "sla_days": 5,
@@ -84,11 +84,11 @@
     "Scoping"
    ],
    "state": "over_sla",
-   "target_end_date": "2026-12-30"
+   "target_end_date": "2026-01-01"
   },
   {
    "client": "Acme Bank",
-   "days_in_stage": 18.8,
+   "days_in_stage": 17.0,
    "id": 10,
    "name": "EDR rollout - Acme Bank",
    "over_by": null,
@@ -102,26 +102,26 @@
     "Scoping"
    ],
    "state": "on_track",
-   "target_end_date": "2026-12-13"
+   "target_end_date": "2026-01-01"
   }
  ],
  "recent": [
   {
-   "at": "2026-10-29T14:27:45.940700",
+   "at": "2026-01-01T00:00:00",
    "kind": "note",
    "project": "EDR rollout - Globex",
    "project_id": 4,
    "text": "Pilot group live, no issues in 48 h."
   },
   {
-   "at": "2026-10-28T21:27:45.940700",
+   "at": "2026-01-01T00:00:00",
    "kind": "task",
    "project": "Email security - Stark Logistics",
    "project_id": 8,
    "text": "Set up SSO for console"
   }
  ],
- "today": "2026-10-29",
+ "today": "2026-01-01",
  "upcoming": [],
  "user": {
   "avatar_url": null,
@@ -130,6 +130,6 @@
   "last_login_at": null,
   "name": "Priya Menon",
   "role": "Member",
-  "since": "2026-10-29T14:27:41.740016"
+  "since": "2026-01-01T00:00:00"
  }
 }

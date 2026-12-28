@@ -36,7 +36,7 @@
  "name": "EDR Rollout - Globex",
  "next_stage": "Deployment",
  "outsourcer_name": null,
- "over_by": 6.7,
+ "over_by": 5.9,
  "owner_name": "Admin",
  "participants": [
   {
@@ -58,13 +58,13 @@
  "recent_notes": [
   {
    "author": "Admin",
-   "created_at": "2026-10-29T12:27:45.940700",
+   "created_at": "2026-01-01T00:00:00",
    "note": "Customer asked to add the branch office; PO amendment requested.",
    "stage": "Sensor pilot"
   },
   {
    "author": "Admin",
-   "created_at": "2026-10-13T22:27:45.940700",
+   "created_at": "2026-01-01T00:00:00",
    "note": "Pilot group of 50 endpoints",
    "stage": "Sensor pilot"
   }
@@ -84,22 +84,22 @@
  "stages": [
   {
    "days": 3.7,
-   "entered_at": "2026-10-02T14:27:45.940700",
+   "entered_at": "2026-01-01T00:00:00",
    "name": "PO Received",
    "sla_days": null,
    "status": "done"
   },
   {
-   "days": 1.6,
-   "entered_at": "2026-10-08T06:27:45.940700",
+   "days": 2.0,
+   "entered_at": "2026-01-01T00:00:00",
    "name": "Scoping",
    "sla_days": null,
    "status": "done"
   }
  ],
- "start_date": "2026-10-02",
+ "start_date": "2026-01-01",
  "state": "over_sla",
- "target_end_date": "2026-12-30",
+ "target_end_date": "2026-01-01",
  "tasks": [
   {
    "ask_category": null,
@@ -109,7 +109,7 @@
    "blocked_by": [],
    "done": false,
    "done_at": null,
-   "due_date": "2026-10-25",
+   "due_date": "2026-01-01",
    "estimate_hours": null,
    "id": 1,
    "kind": "task",
@@ -129,7 +129,7 @@
    "blocked_by": [],
    "done": false,
    "done_at": null,
-   "due_date": "2026-11-01",
+   "due_date": "2026-01-01",
    "estimate_hours": null,
    "id": 2,
    "kind": "task",
@@ -142,7 +142,7 @@
    "waits_on": []
   }
  ],
- "today": "2026-10-29",
+ "today": "2026-01-01",
  "vendor_name": "CrowdStrike",
  "watch": {
   "can": "mute",

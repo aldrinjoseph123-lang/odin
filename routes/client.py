@@ -56,8 +56,11 @@ def api_client_errors():
     who = f"user:{session['user_id']}" if "user_id" in session else f"ip:{request.remote_addr}"
     if (request.content_length or 0) > REPORT_MAX_BYTES or _over_limit(who):
         return "", 204   # the browser does not read the answer: no reason to say more
+    raw = request.stream.read(REPORT_MAX_BYTES + 1)
+    if len(raw) > REPORT_MAX_BYTES:
+        return "", 204
     try:
-        report = json.loads(request.get_data(cache=False)[:REPORT_MAX_BYTES] or b"{}")
+        report = json.loads(raw or b"{}")
     except ValueError:
         report = {}
     if not isinstance(report, dict):

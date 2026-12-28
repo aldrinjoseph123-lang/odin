@@ -47,7 +47,8 @@ import routes.workload  # noqa: E402,F401
 if __name__ == "__main__":
     init_db()
     import os
-    # Loopback only unless HOST says otherwise (P2-5), and the interactive debugger
+    # Loopback only unless HOST says otherwise (P2-5), and debug / the interactive debugger
     # (which answers anyone who can reach the port) only when ODIN_DEBUGGER=1.
-    app.run(debug=True, use_debugger=os.environ.get("ODIN_DEBUGGER", "0") == "1",
+    debug = os.environ.get("ODIN_DEBUGGER", "0") == "1"
+    app.run(debug=debug, use_debugger=debug,
             host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "5050")))

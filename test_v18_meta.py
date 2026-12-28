@@ -681,12 +681,24 @@ class ApiContractTestCase(Meta):
         ("WhatsNew", "/api/whats-new", None), ("WorkloadWeek", "/api/workload/week?date={day}", None),
     ]
 
+    _ISO_DT = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$")
+    _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+    _ISO_MONTH = re.compile(r"^\d{4}-\d{2}$")
+
     @classmethod
     def _trim(cls, value):
         if isinstance(value, dict):
             return {k: cls._trim(v) for k, v in value.items()}
         if isinstance(value, list):
             return [cls._trim(v) for v in value[:cls.KEEP]]
+        if isinstance(value, str):
+            m = cls._ISO_DT.match(value)
+            if m:
+                return f"2026-01-01T00:00:00{m.group(1) or ''}"
+            if cls._ISO_DATE.match(value):
+                return "2026-01-01"
+            if cls._ISO_MONTH.match(value):
+                return "2026-01"
         return value
 
     @classmethod
@@ -814,6 +826,29 @@ class GoldenSchemaTestCase(unittest.TestCase):
             self.assertNotEqual(current["schema_version"], golden["schema_version"], "Schema shape changed WITHOUT bumping db.SCHEMA_VERSION! " + msg)
             self.fail(msg)
         self.assertEqual(current["schema_version"], golden["schema_version"])
+
+    def test_schema_sql_declares_every_table(self):
+        con = sqlite3.connect(":memory:")
+        try:
+            with open(os.path.join(HERE, "schema.sql")) as fh:
+                con.executescript(fh.read())
+            sql_tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+        finally:
+            con.close()
+        live_tables = set(self._snapshot()["tables"])
+        self.assertEqual(live_tables - sql_tables, set(), "tables missing from schema.sql")
+
+    def test_every_project_keyed_table_is_in_purge_and_wipe_lists(self):
+        import db as db_module
+        import reset_data
+        snap = self._snapshot()["tables"]
+        project_keyed = {t for t, cols in snap.items() if any(c[0] == "project_id" for c in cols)}
+        child_set = set(db_module.PROJECT_CHILD_TABLES)
+        null_set = set(db_module.PROJECT_NULL_TABLES)
+        self.assertEqual(child_set & null_set, set(), "table listed in both PROJECT_CHILD_TABLES and PROJECT_NULL_TABLES")
+        self.assertEqual(project_keyed, child_set | null_set, "project-keyed tables out of sync with db.py purge lists")
+        missing_wipe = project_keyed - set(reset_data.WIPE_TABLES)
+        self.assertEqual(missing_wipe, set(), "project-keyed tables missing from reset_data.WIPE_TABLES")
 
 
 if __name__ == "__main__":

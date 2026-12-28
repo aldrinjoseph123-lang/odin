@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import { AuthHeading, AuthLayout } from "@/components/Brand"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -34,7 +35,7 @@ export default function LinkContinue() {
         <input type="hidden" name="_csrf" value={csrf ?? ""} />
         <Button type="submit" className="h-11 w-full text-sm" disabled={!csrf} autoFocus>{verify ? "Confirm my address" : "Continue to Odin"}</Button>
       </form>
-      {!verify && <p className="mt-6 text-[14px] text-muted-foreground">Link expired? <a href="/auth/link" className="text-primary-text hover:underline">Request a new one</a></p>}
+      {!verify && <p className="mt-6 text-[14px] text-muted-foreground">Link expired? <Link to="/auth/link" className="text-primary-text hover:underline">Request a new one</Link></p>}
     </AuthLayout>
   )
 }

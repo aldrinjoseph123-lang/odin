@@ -108,19 +108,19 @@
      "value": "Deployment"
     }
    ],
-   "created_at": "2026-10-09T14:27:45.940700",
+   "created_at": "2026-01-01T00:00:00",
    "created_by": "Admin",
    "event": "stage_entered",
    "event_config": {},
    "id": 1,
    "last_run": {
-    "at": "2026-10-23T14:27:45.940700",
+    "at": "2026-01-01T00:00:00",
     "ok": true
    },
    "name": "Deployment starts: tell the team",
    "paused": false,
    "runs": 1,
-   "updated_at": "2026-10-09T14:27:45.940700"
+   "updated_at": "2026-01-01T00:00:00"
   }
  ]
 }

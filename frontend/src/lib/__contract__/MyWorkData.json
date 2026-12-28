@@ -10,21 +10,21 @@
  "done_by_day": [
   {
    "count": 0,
-   "day": "2026-10-16"
+   "day": "2026-01-01"
   },
   {
    "count": 0,
-   "day": "2026-10-17"
+   "day": "2026-01-01"
   }
  ],
  "projects": [
   {
    "can_add_task": true,
    "client": "Globex",
-   "days_in_stage": 11.7,
+   "days_in_stage": 10.9,
    "id": 1,
    "name": "EDR Rollout - Globex",
-   "over_by": 6.7,
+   "over_by": 5.9,
    "owner_name": "Admin",
    "role": "Project manager",
    "sla_days": 5,
@@ -35,12 +35,12 @@
     "Scoping"
    ],
    "state": "over_sla",
-   "target_end_date": "2026-12-30"
+   "target_end_date": "2026-01-01"
   },
   {
    "can_add_task": true,
    "client": "Acme Bank",
-   "days_in_stage": 18.8,
+   "days_in_stage": 17.0,
    "id": 10,
    "name": "EDR rollout - Acme Bank",
    "over_by": null,
@@ -54,7 +54,7 @@
     "Scoping"
    ],
    "state": "on_track",
-   "target_end_date": "2026-12-13"
+   "target_end_date": "2026-01-01"
   }
  ],
  "tasks": [
@@ -64,7 +64,7 @@
    "client": "Initech",
    "done": 0,
    "done_at": null,
-   "due_date": "2026-10-16",
+   "due_date": "2026-01-01",
    "id": 17,
    "project": "Firewall refresh - Initech",
    "project_id": 3,
@@ -78,7 +78,7 @@
    "client": "Vandelay Industries",
    "done": 0,
    "done_at": null,
-   "due_date": "2026-10-19",
+   "due_date": "2026-01-01",
    "id": 50,
    "project": "Vulnerability mgmt - Vandelay Industries",
    "project_id": 9,
@@ -87,5 +87,5 @@
    "title": "Review detection coverage"
   }
  ],
- "today": "2026-10-29"
+ "today": "2026-01-01"
 }

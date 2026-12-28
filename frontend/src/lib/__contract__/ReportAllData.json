@@ -1,10 +1,10 @@
 {
  "audience": "internal",
  "company": "Protect24x7",
- "generated_at": "2026-10-29T14:27:47.385497",
+ "generated_at": "2026-01-01T00:00:00",
  "risks": [
   {
-   "due_date": "2026-10-25",
+   "due_date": "2026-01-01",
    "impact": "high",
    "kind": "blocker",
    "owner_name": "Admin",
@@ -14,7 +14,7 @@
    "title": "Waiting on firewall change approval"
   },
   {
-   "due_date": "2026-10-25",
+   "due_date": "2026-01-01",
    "impact": "high",
    "kind": "blocker",
    "owner_name": "Lena Fischer",
@@ -26,7 +26,7 @@
  ],
  "rows": [
   {
-   "baseline": "2026-11-08",
+   "baseline": "2026-01-01",
    "client": "Wayne Retail",
    "confidence": "high",
    "csat": null,
@@ -36,7 +36,7 @@
     "Endpoints in scope": 350,
     "Region": "Qatar"
    },
-   "forecast": "2026-10-29",
+   "forecast": "2026-01-01",
    "has_plan": true,
    "id": 11,
    "milestones": {
@@ -52,8 +52,8 @@
     "risk": 1
    },
    "owner_name": "Admin",
-   "pct_complete": 100,
-   "planned": "2026-11-15",
+   "pct_complete": 96,
+   "planned": "2026-01-01",
    "product_name": null,
    "rag": "red",
    "reasons": [
@@ -64,14 +64,14 @@
    "stage": "Sign-off",
    "stage_count": 9,
    "stage_number": 8,
-   "start": "2026-08-28",
-   "target_end_date": "2026-09-19",
+   "start": "2026-01-01",
+   "target_end_date": "2026-01-01",
    "vendor_name": "Palo Alto",
-   "vs_baseline_days": -10,
-   "vs_target_days": 40
+   "vs_baseline_days": -8,
+   "vs_target_days": 42
   },
   {
-   "baseline": "2026-11-23",
+   "baseline": "2026-01-01",
    "client": "Initech",
    "confidence": "high",
    "csat": null,
@@ -81,7 +81,7 @@
     "Endpoints in scope": 150,
     "Region": "KSA"
    },
-   "forecast": "2026-11-12",
+   "forecast": "2026-01-01",
    "has_plan": true,
    "id": 7,
    "milestones": {
@@ -97,8 +97,8 @@
     "risk": 2
    },
    "owner_name": "Admin",
-   "pct_complete": 78,
-   "planned": "2026-12-07",
+   "pct_complete": 72,
+   "planned": "2026-01-01",
    "product_name": null,
    "rag": "red",
    "reasons": [
@@ -109,15 +109,15 @@
    "stage": "Hypercare",
    "stage_count": 9,
    "stage_number": 6,
-   "start": "2026-09-19",
-   "target_end_date": "2026-10-17",
+   "start": "2026-01-01",
+   "target_end_date": "2026-01-01",
    "vendor_name": "Fortinet",
-   "vs_baseline_days": -11,
-   "vs_target_days": 26
+   "vs_baseline_days": -8,
+   "vs_target_days": 29
   }
  ],
  "summary": {
-  "avg_slip": 14.4,
+  "avg_slip": 14.0,
   "behind_baseline": 14,
   "blockers": 9,
   "count": 22,
@@ -129,7 +129,7 @@
    "green": 2,
    "red": 12
   },
-  "late_vs_target": 12,
+  "late_vs_target": 10,
   "no_plan": 0
  },
  "template": {
@@ -154,5 +154,5 @@
   },
   "title": "Portfolio report"
  },
- "today": "2026-10-29"
+ "today": "2026-01-01"
 }

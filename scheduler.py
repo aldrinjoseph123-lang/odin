@@ -138,9 +138,10 @@ def _set(con, key, value):
     con.commit()
 
 
-def _stamp(con):
-    """The heartbeat, with the process that left it."""
-    con.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (BOOT, BOOT_ID))
+def _stamp(con, write_boot=True):
+    """The heartbeat, with the process that left it (unless called from --once)."""
+    if write_boot:
+        con.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (BOOT, BOOT_ID))
     _set(con, HEARTBEAT, _utcnow().isoformat())
 
 
@@ -322,7 +323,7 @@ def check_backups_fresh(con):
                 "/settings/backups")
 
 
-def run_due():
+def run_due(write_boot=True):
     """One pass: heartbeat, then every due job, the backup last and after this
     quarter hour's alert sync (a 2 GB archive takes a minute and more, and
     must not hold up the alerts). Returns the jobs it ran."""
@@ -337,7 +338,7 @@ def run_due():
     con.row_factory = sqlite3.Row
     try:
         now_local = local_now(con)
-        _stamp(con)
+        _stamp(con, write_boot=write_boot)
         _set(con, LOOP, _utcnow().isoformat())
         settings = {r["key"]: r["value"] for r in con.execute("SELECT key, value FROM settings WHERE key LIKE 'job.%'")}
         last = {k.split(".")[1]: v for k, v in settings.items() if k.endswith(".last_run")}
@@ -623,8 +624,13 @@ if __name__ == "__main__":
             sys.exit(1)
         sys.exit(0 if healthy(boot=boot) else 1)
     import core  # noqa: F401 — configures logging (core.configure_logging), as in the web app
-    if "--once" in sys.argv:   # cron mode: alerts too (test report OPS-15)
-        log.info("ran: %s", ", ".join(run_due()) or "nothing due")
+    if core.app.config.get("USING_DEV_SECRET") or len(os.environ.get("SECRET_KEY", "")) < 32:
+        raise RuntimeError(
+            "SECRET_KEY must be set and at least 32 characters long before starting scheduler.py. "
+            "Generate one with:  python3 -c 'import secrets; print(secrets.token_hex(32))'"
+        )
+    if "--once" in sys.argv:   # cron mode: alerts too (test report OPS-15); do not claim the service's boot id
+        log.info("ran: %s", ", ".join(run_due(write_boot=False)) or "nothing due")
         sync_alerts()
         ai_pass()
         outbox_pass()

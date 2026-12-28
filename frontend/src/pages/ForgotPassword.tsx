@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { useParams } from "react-router-dom"
+import { Link, useParams } from "react-router-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { AuthHeading, AuthLayout } from "@/components/Brand"
@@ -46,8 +46,8 @@ export default function ForgotPassword() {
       </AuthHeading>
       {message && <Alert className="mb-5" role={message.bad ? "alert" : "status"} variant={message.bad ? "destructive" : "default"}><AlertDescription>{message.text}</AlertDescription></Alert>}
       {/* a failed reset (an expired or used link) leads to a new one, not to a dead end */}
-      {token && message?.bad && !done && <p className="-mt-2 mb-5 text-[14px]"><a href="/auth/reset" className="text-primary-text hover:underline">Request a new link</a></p>}
-      {done ? <a href="/login" className={buttonVariants({ className: "h-11 w-full text-sm" })}>Sign in</a> : (
+      {token && message?.bad && !done && <p className="-mt-2 mb-5 text-[14px]"><Link to="/auth/reset" className="text-primary-text hover:underline">Request a new link</Link></p>}
+      {done ? <Link to="/login" className={buttonVariants({ className: "h-11 w-full text-sm" })}>Sign in</Link> : (
         <form onSubmit={submit} className="grid grid-cols-1 gap-4" aria-busy={busy}>
           {token ? (
             <div className="grid grid-cols-1 gap-2"><Label htmlFor="pw" className="text-[14px]">New password</Label>
@@ -61,7 +61,7 @@ export default function ForgotPassword() {
           </Button>
         </form>
       )}
-      <a href="/login" className="mt-6 inline-flex min-h-11 items-center gap-2 text-[14px] text-primary-text hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Back to sign-in</a>
+      <Link to="/login" className="mt-6 inline-flex min-h-11 items-center gap-2 text-[14px] text-primary-text hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Back to sign-in</Link>
     </AuthLayout>
   )
 }

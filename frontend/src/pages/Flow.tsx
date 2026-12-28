@@ -577,6 +577,15 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [stacked, setStacked] = useState(() => typeof window !== "undefined" && !window.matchMedia("(min-width: 768px)").matches)
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const mq = window.matchMedia("(min-width: 768px)")
+    const sync = () => setStacked(!mq.matches)
+    sync()
+    mq.addEventListener("change", sync)
+    return () => mq.removeEventListener("change", sync)
+  }, [])
   useEffect(() => { setShowAll(false); setComment(""); setErr(null) }, [d.id])
   async function decide(decision: "approved" | "declined") {
     if (!d.approval) return
@@ -677,7 +686,6 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
             stage name wraps at words, never mid-word); below md it is a plain
             stacked list and nothing folds */}
         {(() => {
-          const stacked = typeof window !== "undefined" && !window.matchMedia("(min-width: 768px)").matches
           const capacity = showAll || stacked ? Infinity : !flowWidth ? 6 : Math.max(4, Math.floor((flowWidth + 12) / NODE))   // unmeasured: a safe guess, never an overflow
           const items = fitStages(d.stages.map((st) => st.status), capacity)
           const itemDone = (it: (typeof items)[number]) => it.kind === "done" || (it.kind === "stage" && d.stages[it.index].status === "done")

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { DatePicker } from "@/components/DatePicker"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ApiError, calendar, moveTaskDue, type CalendarData, type FlowState } from "@/lib/api"
+import { useLoad } from "@/lib/useLoad"
 import { usePref } from "@/lib/usePref"
 import { addDays } from "@/lib/plan"
 import { toast } from "@/lib/toast"
@@ -116,15 +117,10 @@ export function Calendar({ wide, stamp, only = null }: { wide: boolean; stamp?: 
   const openDay = isDay(params.get("day")) ? params.get("day") : null
   const setOpenDay = (day: string | null) => set({ day })
   const href = (id: number) => { const n = new URLSearchParams(params); n.set("rollout", String(id)); return `/board?${n}` }
-  const [d, setD] = useState<CalendarData | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [show, setShow] = useState<Show>({ tasks: true, targets: true, history: true, spans: true, milestones: true })
   const [tick, setTick] = useState(0)   // a moved task reloads the month
-  useEffect(() => {
-    let live = true   // paging months quickly: only the month on screen lands
-    calendar(month).then((x) => { if (live) { setD(x); setError(null) } }).catch((e) => { if (live) setError(e instanceof ApiError ? e.message : "Could not load the calendar") })
-    return () => { live = false }
-  }, [month, tick, stamp])
+  const { data: d, error: loadError } = useLoad(`calendar:${month}:${tick}:${stamp ?? 0}`, () => calendar(month), { keep: true })
+  const error = loadError?.message ?? null
   const weeks = monthGrid(month)
   const byDay = useMemo(() => (d ? items(d, show, only) : new Map<string, Item[]>()), [d, show, only])
   const spans = useMemo(() => (d ? d.spans.filter((s) => !only || only.has(s.id)) : []), [d, only])

@@ -53,7 +53,7 @@
  "data": {
   "activity": [
    {
-    "at": "2026-10-29T14:27:45.940700",
+    "at": "2026-01-01T00:00:00",
     "kind": "note",
     "project": "EDR rollout - Globex",
     "project_id": 4,
@@ -61,7 +61,7 @@
     "who": "Priya Menon"
    },
    {
-    "at": "2026-10-29T14:27:45.078823",
+    "at": "2026-01-01T00:00:00",
     "kind": "document",
     "project": "SIEM onboarding - Initech",
     "project_id": 23,
@@ -139,32 +139,32 @@
    "tasks_done_per_day": [
     {
      "count": 3,
-     "key": "2026-10-16"
+     "key": "2026-01-01"
     },
     {
      "count": 3,
-     "key": "2026-10-17"
+     "key": "2026-01-01"
     }
    ]
   },
   "alerts": [
    {
-    "created_at": "2026-10-29T10:27:45.940700",
-    "id": 13,
-    "project": "Firewall refresh - Initech",
-    "project_id": 3,
-    "severity": "critical",
-    "title": "Blocker still open",
-    "type": "blocker_open"
-   },
-   {
-    "created_at": "2026-10-29T07:27:45.940700",
+    "created_at": "2026-01-01T00:00:00",
     "id": 1,
     "project": "EDR rollout - Globex",
     "project_id": 4,
     "severity": "critical",
     "title": "Rollout overdue",
     "type": "project_overdue"
+   },
+   {
+    "created_at": "2026-01-01T00:00:00",
+    "id": 15,
+    "project": "Firewall refresh - Hooli",
+    "project_id": 6,
+    "severity": "critical",
+    "title": "Blocker still open",
+    "type": "blocker_open"
    }
   ],
   "attention": [
@@ -204,11 +204,11 @@
   "completion": [
    {
     "count": 0,
-    "day": "2026-09-04"
+    "day": "2026-01-01"
    },
    {
     "count": 0,
-    "day": "2026-09-05"
+    "day": "2026-01-01"
    }
   ],
   "cycle": {
@@ -217,11 +217,11 @@
    "lead_median": null,
    "measured_projects": 11,
    "slowest": {
-    "avg_days": 7.185262594212963,
+    "avg_days": 6.708333509368056,
     "in_stage_now": 1,
-    "max_days": 17.0,
-    "median_days": 4.884640860532407,
-    "oldest_now": 48.00001512216435,
+    "max_days": 16.079175732037037,
+    "median_days": 4.731245467314815,
+    "oldest_now": 46.000030704108795,
     "stage": "PO Received",
     "visits": 10
    },
@@ -323,18 +323,18 @@
      {
       "client": "Globex",
       "id": 1,
-      "n": 7,
+      "n": 6,
       "name": "EDR Rollout - Globex",
       "stage": "Sensor pilot",
-      "text": "7 d over SLA in Sensor pilot"
+      "text": "6 d over SLA in Sensor pilot"
      },
      {
       "client": "Vandelay Industries",
       "id": 9,
-      "n": 41,
+      "n": 39,
       "name": "Vulnerability mgmt - Vandelay Industries",
       "stage": "PO Received",
-      "text": "41 d over SLA in PO Received"
+      "text": "39 d over SLA in PO Received"
      }
     ],
     "overdue": [
@@ -360,72 +360,72 @@
    "series": {
     "active": [
      {
-      "day": "2026-10-16",
+      "day": "2026-01-01",
       "v": 18
      },
      {
-      "day": "2026-10-17",
+      "day": "2026-01-01",
       "v": 18
      }
     ],
     "awaiting": [
      {
-      "day": "2026-10-16",
+      "day": "2026-01-01",
       "v": 1
      },
      {
-      "day": "2026-10-17",
+      "day": "2026-01-01",
       "v": 3
      }
     ],
     "due_soon": [
      {
-      "day": "2026-10-16",
+      "day": "2026-01-01",
       "v": 1
      },
      {
-      "day": "2026-10-17",
+      "day": "2026-01-01",
       "v": 1
      }
     ],
     "idle": [
      {
-      "day": "2026-10-16",
+      "day": "2026-01-01",
       "v": 1
      },
      {
-      "day": "2026-10-17",
+      "day": "2026-01-01",
       "v": 2
      }
     ],
     "over_sla": [
      {
-      "day": "2026-10-16",
+      "day": "2026-01-01",
       "v": 2
      },
      {
-      "day": "2026-10-17",
+      "day": "2026-01-01",
       "v": 1
      }
     ],
     "overdue": [
      {
-      "day": "2026-10-16",
+      "day": "2026-01-01",
       "v": 6
      },
      {
-      "day": "2026-10-17",
+      "day": "2026-01-01",
       "v": 6
      }
     ]
    },
-   "since": "2026-10-22"
+   "since": "2026-01-01"
   },
   "mywork": {
    "owned": 22,
    "tasks": [
     {
-     "due_date": "2026-10-16",
+     "due_date": "2026-01-01",
      "id": 17,
      "project": "Firewall refresh - Initech",
      "project_id": 3,
@@ -433,7 +433,7 @@
      "title": "Validate backups"
     },
     {
-     "due_date": "2026-10-19",
+     "due_date": "2026-01-01",
      "id": 50,
      "project": "Vulnerability mgmt - Vandelay Industries",
      "project_id": 9,
@@ -453,7 +453,7 @@
    "due": [
     {
      "avatar_url": null,
-     "due_date": "2026-10-01",
+     "due_date": "2026-01-01",
      "id": 68,
      "project": "MDR onboarding - Umbrella Health",
      "project_id": 13,
@@ -463,7 +463,7 @@
     },
     {
      "avatar_url": null,
-     "due_date": "2026-10-02",
+     "due_date": "2026-01-01",
      "id": 20,
      "project": "Firewall refresh - Initech",
      "project_id": 3,
@@ -474,7 +474,7 @@
    ]
   },
   "since": {
-   "from": "2026-10-28T14:27:47.248312",
+   "from": "2026-01-01T00:00:00",
    "items": []
   },
   "stages": [
@@ -522,9 +522,9 @@
     "name": "SIEM onboarding - Umbrella Health",
     "progress": 0.375,
     "stage": "Deployment",
-    "start_date": "2026-09-13",
+    "start_date": "2026-01-01",
     "state": "overdue",
-    "target_end_date": "2026-09-19",
+    "target_end_date": "2026-01-01",
     "team": [
      {
       "avatar_url": null,
@@ -545,9 +545,9 @@
     "name": "SIEM onboarding - Wayne Retail",
     "progress": 0.875,
     "stage": "Sign-off",
-    "start_date": "2026-08-28",
+    "start_date": "2026-01-01",
     "state": "overdue",
-    "target_end_date": "2026-09-19",
+    "target_end_date": "2026-01-01",
     "team": [
      {
       "avatar_url": null,
@@ -573,27 +573,27 @@
      "custom_capacity": false,
      "id": 1,
      "name": "Admin",
-     "peak": 327,
+     "peak": 333,
      "role": "Admin",
      "rollouts": 22,
      "weeks": [
       {
-       "hours": 98.0,
+       "hours": 100.0,
        "level": "over",
-       "pct": 327,
+       "pct": 333,
        "pm_hours": 88,
-       "task_hours": 10.0,
-       "tasks": 5,
-       "week": "2026-10-26"
+       "task_hours": 12.0,
+       "tasks": 6,
+       "week": "2026-01-01"
       },
       {
-       "hours": 90.0,
+       "hours": 88.0,
        "level": "over",
-       "pct": 300,
+       "pct": 293,
        "pm_hours": 88,
-       "task_hours": 2.0,
-       "tasks": 1,
-       "week": "2026-11-02"
+       "task_hours": 0.0,
+       "tasks": 0,
+       "week": "2026-01-01"
       }
      ]
     },
@@ -614,7 +614,7 @@
        "pm_hours": 0,
        "task_hours": 18.0,
        "tasks": 7,
-       "week": "2026-10-26"
+       "week": "2026-01-01"
       },
       {
        "hours": 2.0,
@@ -623,16 +623,16 @@
        "pm_hours": 0,
        "task_hours": 2.0,
        "tasks": 1,
-       "week": "2026-11-02"
+       "week": "2026-01-01"
       }
      ]
     }
    ],
-   "today": "2026-10-29",
+   "today": "2026-01-01",
    "warn_pct": 90,
    "weeks": [
-    "2026-10-26",
-    "2026-11-02"
+    "2026-01-01",
+    "2026-01-01"
    ]
   }
  },
@@ -658,6 +658,6 @@
   }
  ],
  "scope_full": true,
- "today": "2026-10-29",
- "version": 173
+ "today": "2026-01-01",
+ "version": 172
 }
