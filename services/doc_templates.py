@@ -102,7 +102,7 @@ def logo_image(name):
     return _image_cache[name]
 
 
-def clean(kind, body):
+def clean(kind, body, strict_logo=True):
     """A validated config from a posted body, or raise ValueError."""
     if kind not in KINDS:
         raise ValueError("Unknown document kind")
@@ -115,18 +115,22 @@ def clean(kind, body):
     for key in ("logo", "co_logo"):
         v = body.get(key) or None
         if v and not logo_path(v):
-            raise ValueError("Upload the logo again")
+            if strict_logo:
+                raise ValueError("Upload the logo again")
+            v = None
         logos[key] = v
     known = [k for k, _ in KINDS[kind]["sections"]]
     sections, seen = [], set()
-    for s in body.get("sections") or base["sections"]:
-        if isinstance(s, dict) and s.get("key") in known and s["key"] not in seen:
+    raw_sections = body.get("sections") if isinstance(body.get("sections"), list) else base["sections"]
+    for s in raw_sections:
+        if isinstance(s, dict) and isinstance(s.get("key"), str) and s["key"] in known and s["key"] not in seen:
             sections.append({"key": s["key"], "on": bool(s.get("on"))})
             seen.add(s["key"])
     sections += [{"key": k, "on": True} for k in known if k not in seen]   # a section added later appears, switched on
+    raw_texts = body.get("texts") if isinstance(body.get("texts"), dict) else {}
     texts = {}
     for key, _, _ in KINDS[kind]["texts"]:
-        texts[key] = str((body.get("texts") or {}).get(key) or "").strip()[:3000]
+        texts[key] = str(raw_texts.get(key) or "").strip()[:3000]
     return {"title": title, "accent": accent, **logos, "company_line": str(body.get("company_line") or "").strip()[:160],
             "footer": str(body.get("footer") or "").strip()[:200], "sections": sections, "texts": texts}
 
@@ -146,7 +150,7 @@ def resolve(kind, template_id=None):
         row = db.execute("SELECT config FROM doc_templates WHERE id = ? AND kind = ?", (template_id, kind)).fetchone()
     if row is None:
         row = db.execute("SELECT config FROM doc_templates WHERE kind = ? AND is_default = 1", (kind,)).fetchone()
-    return clean(kind, json.loads(row["config"])) if row else default_config(kind)
+    return clean(kind, json.loads(row["config"]), strict_logo=False) if row else default_config(kind)
 
 
 def save(kind, name, config, author, template_id=None):

@@ -26,7 +26,7 @@ def gather(project_id):
     cur = next((s for s in p["stages"] if s["status"] == "current"), None)
     items = [r for r in raid.items(project_id) if r["open"]]
     overdue = db.execute("SELECT title, due_date FROM tasks WHERE project_id = ? AND done = 0 AND due_date < ? ORDER BY due_date LIMIT 5", (project_id, today)).fetchall()
-    approval = db.execute("SELECT stage, requested_at FROM stage_approvals WHERE project_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1", (project_id,)).fetchone()
+    approval = db.execute("SELECT stage, requested_at FROM stage_approvals WHERE project_id = ? AND stage = ? AND status = 'pending' ORDER BY id DESC LIMIT 1", (project_id, project["stage"])).fetchone()
     f = p["finish"]
     return {
         "rollout": {"name": project["name"], "stage": project["stage"]},

@@ -77,7 +77,11 @@ def keep_evidence(project, rows, user, reason):
 def trim_evidence(cutoff):
     """Remove evidence files last written before `cutoff` (an ISO timestamp).
     ponytail: by file time; a restore from backup renews it, which only keeps files longer."""
-    folder, limit = evidence_dir(), datetime.fromisoformat(cutoff).timestamp()
+    from datetime import timezone
+    parsed = datetime.fromisoformat(cutoff)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    folder, limit = evidence_dir(), parsed.timestamp()
     for name in os.listdir(folder):
         path = os.path.join(folder, name)
         if os.path.isfile(path) and os.path.getmtime(path) < limit:

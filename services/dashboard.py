@@ -266,7 +266,7 @@ def _since(db, scope, user_id, limit=30):
     sql = " UNION ALL ".join([
         f"SELECT 'move' AS kind, x.created_at AS at, x.author AS who, p.id AS pid, p.name AS project, x.prev_stage || ' to ' || x.stage AS text "
         f"FROM status_notes x {base} AND x.prev_stage IS NOT NULL AND x.created_at > ? AND x.author_id IS NOT ?",
-        f"SELECT 'raid_' || x.kind, x.created_at, x.created_by, p.id, p.name, x.title FROM raid_items x {base} AND x.created_at > ? AND x.created_by <> ?",
+        f"SELECT 'raid_' || x.kind, x.created_at, x.created_by, p.id, p.name, x.title FROM raid_items x {base} AND x.created_at > ? AND x.created_by IS NOT ?",
         f"SELECT 'decided', x.closed_at, NULL, p.id, p.name, x.title FROM raid_items x {base} AND x.kind = 'decision' AND x.status = 'decided' AND x.closed_at > ?",
         f"SELECT 'approval', x.decided_at, x.decided_by, p.id, p.name, x.stage || ' ' || x.status FROM stage_approvals x {base} AND x.decided_at > ? AND x.status IN ('approved', 'declined')",
         f"SELECT 'ask', x.done_at, a.name, p.id, p.name, x.title FROM tasks x JOIN users a ON a.id = x.assignee_id {base} "
@@ -418,7 +418,8 @@ def build(scope, user_id):
         f"WHERE t.assignee_id = ? AND t.done = 0 AND {open_sql} ORDER BY t.due_date IS NULL, t.due_date, t.id LIMIT 12", (user_id, *scope_params))],
             "owned": db.execute(f"SELECT COUNT(*) FROM projects p WHERE p.owner_id = ? AND {open_sql}", (user_id, *scope_params)).fetchone()[0]}
 
-    detail["awaiting"] = [{"id": a["project_id"], "name": a["project"], "client": "", "stage": a["stage"], "text": f"asked {a['requested_at'][:10]}",
+    detail["awaiting"] = [{"id": a["project_id"], "name": a["project"], "client": "", "stage": a["stage"],
+                           "text": f"asked {(local_date(a['requested_at']) or today).isoformat()}",
                            "n": (today - (local_date(a["requested_at"]) or today)).days} for a in approvals]
 
     # Needs attention: the tiles' rows folded per rollout, worst reason first (one answer to "what is stuck");

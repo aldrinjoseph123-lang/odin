@@ -315,6 +315,7 @@ def save(project, items, reason, author):
              for field, old, new in (("start", r["plan_start"], clean[r["id"]][0]), ("end", r["plan_end"], clean[r["id"]][1]))
              if (old or None) != new]
     has_baseline = any(r["base_start"] for r in rows)
+    reason = (reason or "").strip()
     if moves and has_baseline and not reason:
         raise ValueError("Say why the dates move")
     for stage, field, old, new in moves:
@@ -337,6 +338,9 @@ def save(project, items, reason, author):
 def rebaseline(project, reason, author):
     """Make the current plan the new baseline (a reason is required). Refused
     while there is no plan: the first plan saved becomes the baseline."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("Say why the baseline is reset")
     db = get_db()
     if not db.execute("SELECT 1 FROM project_stages WHERE project_id = ? AND plan_start IS NOT NULL", (project["id"],)).fetchone():
         raise ValueError("There is no plan to baseline yet; the first plan saved becomes the baseline")

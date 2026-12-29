@@ -80,14 +80,14 @@ def withdraw(db, project_id, reason, to=None, tell=True):
     return n
 
 
-def approver_left(db, project_id, before):
+def approver_left(db, project_id, before, tell=True):
     """After a team change: when `before` (the approver before it) no longer is, the setting is
     cleared and an open request withdrawn, telling them. Returns how many were withdrawn."""
     after = approver(db, project_id)
     if before is None or (after and after["id"] == before["id"]):
         return 0
     db.execute("UPDATE projects SET approver_id = NULL WHERE id = ? AND approver_id = ?", (project_id, before["id"]))
-    return withdraw(db, project_id, "the approver left the rollout", to=[before["id"]])
+    return withdraw(db, project_id, "the approver left the rollout", to=[before["id"]], tell=tell)
 
 
 def declined_many(db, project_ids):

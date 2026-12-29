@@ -195,8 +195,11 @@ def build_alerts(projects):
         sla = stage_sla_state(p, slas, terminal, now=datetime.utcnow())
         if sla and sla["breached"]:
             alerts["stage_sla_breach"].append(p)
-        if datetime.fromisoformat(p["updated_at"]) < stale_cutoff:
-            alerts["stale"].append(p)
+        try:
+            if p["updated_at"] and datetime.fromisoformat(p["updated_at"]) < stale_cutoff:
+                alerts["stale"].append(p)
+        except (ValueError, TypeError):
+            pass
         for rule in bottlenecks.get(p["id"], {}):
             alerts[rule].append(p)
         if p["id"] in missed:

@@ -3,6 +3,7 @@ RBAC matrix, lifecycle stages, document categories, contacts/partners
 management, per-type alert config, and the contact/partner undo restores.
 Registration side effects only.
 """
+from datetime import datetime, timedelta
 import io
 import sqlite3
 
@@ -11,6 +12,7 @@ from flask import Response, abort, flash, jsonify, redirect, request, session, u
 from constants import ALERT_TYPE_TITLES, CONTACT_LISTS, PERMISSIONS, ROLES
 from core import app, as_id, json_body, offer_undo, permission_required, undo_note
 from db import get_db, restore_deleted, soft_delete
+from policies import policy
 from services import stages as stage_ops
 from security import safe_csv_writer, valid_email
 from services.audit import audit_log
@@ -43,8 +45,14 @@ def undo_contact(list_key, item_id):
 @permission_required("manage_contacts")
 def undo_partner(partner_id):
     db = get_db()
+    cutoff = (datetime.utcnow() - timedelta(minutes=policy("undo_minutes", db))).isoformat()
     stamp = db.execute("SELECT deleted_at FROM partners WHERE id = ?", (partner_id,)).fetchone()
-    if not stamp or not restore_deleted("partners", partner_id):
+    if not stamp or not stamp[0] or stamp[0] < cutoff:
+        flash("Too late to undo — the undo window has passed", "error")
+        return redirect(url_for("settings_contacts"))
+    done = db.execute("UPDATE partners SET deleted_at = NULL WHERE id = ? AND deleted_at = ? AND deleted_at >= ?", (partner_id, stamp[0], cutoff)).rowcount
+    if not done:
+        db.rollback()
         flash("Too late to undo — the undo window has passed", "error")
         return redirect(url_for("settings_contacts"))
     # only the managers that went with the partner (B4): one removed on its own stays removed
@@ -89,7 +97,7 @@ def _audit_filter():
         params.append(date_from)
     if date_to:
         where += " AND timestamp <= ?"
-        params.append(date_to + "T23:59:59")
+        params.append(date_to + "T23:59:59.999999")
     filters = {"user": username, "action": action, "project_id": project_id, "from": date_from, "to": date_to}
     return where, params, filters
 
@@ -469,8 +477,13 @@ def settings_category_delete(cat_id):
     in_use = db.execute(
         "SELECT COUNT(*) AS c FROM documents WHERE category = ?", (category["name"],)
     ).fetchone()["c"]
+    in_asks = db.execute(
+        "SELECT COUNT(*) AS c FROM tasks WHERE ask_category = ?", (category["name"],)
+    ).fetchone()["c"]
     if in_use:
         flash(f"Cannot delete '{category['name']}' — {in_use} document(s) use it", "error")
+    elif in_asks:
+        flash(f"Cannot delete '{category['name']}' — {in_asks} upload ask(s) use it", "error")
     else:
         db.execute("DELETE FROM doc_categories WHERE id = ?", (cat_id,))
         db.commit()
@@ -699,7 +712,7 @@ def settings_partner_add():
 @permission_required("manage_contacts")
 def settings_partner_delete(partner_id):
     db = get_db()
-    if not soft_delete("partners", partner_id):
+    if not soft_delete("partners", partner_id, commit=False):
         abort(404)
     db.execute("UPDATE partner_account_managers SET deleted_at = (SELECT deleted_at FROM partners WHERE id = ?) WHERE partner_id = ? AND deleted_at IS NULL",
                (partner_id, partner_id))

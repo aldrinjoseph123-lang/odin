@@ -353,7 +353,8 @@ export function dayBucket(iso: string, now: Date = new Date()): string {
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
   const day = localToday(d), today = localToday(now)
   if (day === today) return "Today"
-  if (day === localToday(new Date(now.getTime() - 864e5))) return "Yesterday"
+  const [y, m, dt] = today.split("-").map(Number)
+  if (day === new Date(Date.UTC(y, m - 1, dt - 1)).toISOString().slice(0, 10)) return "Yesterday"
   return fmtWhen(iso)
 }
 

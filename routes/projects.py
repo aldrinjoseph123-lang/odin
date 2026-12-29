@@ -402,7 +402,7 @@ def project_new():
             now,
             now,
             now,
-            1 if request.form.get("customer_approval") else 0,
+            1 if request.form.get("customer_approval", "").strip().lower() in ("1", "on", "true", "yes") else 0,
         ),
     )
     project_id = cursor.lastrowid
@@ -521,19 +521,26 @@ def project_edit(project_id):
             request.form.get("outsourcer_email") or None,
             request.form.get("vendor_name") or None,
             request.form.get("product_name") or None,
-            now, 1 if request.form.get("customer_approval") else 0, approver_id, project_id,
+            now, 1 if (want_approval := request.form.get("customer_approval", "").strip().lower() in ("1", "on", "true", "yes")) else 0, approver_id, project_id,
         ),
     )
     field_changes = custom_fields.save(db, project_id, field_values)
     if owner_id != project["owner_id"]:
         set_project_manager(db, project_id, owner_id, session["user_id"])
     after = approvals.approver(db, project_id)
-    if not request.form.get("customer_approval"):   # no longer asking: an open request is moot (P7), and its approver hears so
-        approvals.withdraw(db, project_id, "customer approval was switched off for this rollout")
+    withdrawn_reason = None
+    withdrawn_to = None
+    if not want_approval:   # no longer asking: an open request is moot (P7), and its approver hears so
+        if approvals.withdraw(db, project_id, "customer approval was switched off for this rollout", tell=False):
+            withdrawn_reason = "customer approval was switched off for this rollout"
     elif before and after and before["id"] != after["id"]:   # a new approver: the open request moves to them
-        if approvals.withdraw(db, project_id, f"{after['name']} approves this rollout now", to=[before["id"]]):
+        if approvals.withdraw(db, project_id, f"{after['name']} approves this rollout now", to=[before["id"]], tell=False):
+            withdrawn_reason = f"{after['name']} approves this rollout now"
+            withdrawn_to = [before["id"]]
             approvals.request(db, {**dict(project), "name": name}, project["stage"], session["user_name"])
     db.commit()
+    if withdrawn_reason:
+        approvals.tell_withdrawn(project_id, withdrawn_reason, to=withdrawn_to)
     if owner_id != project["owner_id"]:
         notify_users([owner_id], "assigned", project_id, f"You now manage {escape(name)}",
                      f"{escape(session['user_name'])} made you project manager of <b>{escape(name)}</b>.", exclude_user_id=session["user_id"], link=f"/projects/{project_id}")
@@ -541,7 +548,7 @@ def project_edit(project_id):
                      f"{escape(session['user_name'])} handed <b>{escape(name)}</b> to someone else; you stay on the team as a Coordinator.", exclude_user_id=session["user_id"], link=f"/projects/{project_id}")
     audit_log("update_project", "project", project_id, name, f"client={client}; owner_id={owner_id}"
               + (f"; approver_id={approver_id}" if approver_id != project["approver_id"] else ""))
-    if request.form.get("customer_approval") and not project["customer_approval"]:   # switched on mid-rollout: tell who will be asked (sim R1)
+    if want_approval and not project["customer_approval"]:   # switched on mid-rollout: tell who will be asked (sim R1)
         notify_users(approvals.approver_ids(project_id, db), "approval", project_id, f"Your approval will be asked on {escape(name)}",
                      f"From now on, each stage move of <b>{escape(name)}</b> waits for your approval. You will get a request when the next one happens.",
                      exclude_user_id=session["user_id"], link=f"/projects/{project_id}")
@@ -723,14 +730,17 @@ def undo_stage_change(project_id, note_id):
         "UPDATE stage_approvals SET status = 'pending' WHERE project_id = ? AND stage = ? AND status = 'superseded' AND requested_at = ?",
         (project_id, note["prev_stage"], note["prev_entered_at"])).rowcount
     db.commit()
-    if asked:   # the approver was asked about the move that is gone (services/approvals.py)
-        approvals.tell_withdrawn(project_id, f"the move to {note['stage']} was undone")
-    if back:   # and was told the request it brings back was withdrawn: it is open again
-        approvals.ask(project, note["prev_stage"])
-    audit_log("undo_project_stage", "project", project_id, project["name"], f"stage={note['prev_stage']} (undid {note['stage']})")
-    body = f"{escape(session['user_name'])} undid the move to <b>{escape(note['stage'])}</b>. The rollout is back in <b>{escape(note['prev_stage'])}</b>."
-    notify_event(project, f"Stage change undone: {escape(project['name'])}", body, channels={"email": False, "teams": True})
-    notify_participants(project_id, f"{escape(project['name'])}: back in {escape(note['prev_stage'])}", body, exclude_user_id=session["user_id"])
+    try:
+        if asked:   # the approver was asked about the move that is gone (services/approvals.py)
+            approvals.tell_withdrawn(project_id, f"the move to {note['stage']} was undone")
+        if back:   # and was told the request it brings back was withdrawn: it is open again
+            approvals.ask(project, note["prev_stage"])
+        audit_log("undo_project_stage", "project", project_id, project["name"], f"stage={note['prev_stage']} (undid {note['stage']})")
+        body = f"{escape(session['user_name'])} undid the move to <b>{escape(note['stage'])}</b>. The rollout is back in <b>{escape(note['prev_stage'])}</b>."
+        notify_event(project, f"Stage change undone: {escape(project['name'])}", body, channels={"email": False, "teams": True})
+        notify_participants(project_id, f"{escape(project['name'])}: back in {escape(note['prev_stage'])}", body, exclude_user_id=session["user_id"])
+    except Exception:  # noqa: BLE001 — the undo already committed; log follow-up errors instead of returning 500
+        app.logger.exception("post-commit follow-up failed after undoing stage change on project %s", project_id)
     flash(f"Moved back to {note['prev_stage']}")
     return redirect(url_for("project_detail", project_id=project_id))
 
@@ -827,22 +837,33 @@ def save_document(project_id, file, category, uploaded_by, pending=False):
     Returns (the file's name as given, the documents row id)."""
     # the name people gave the file, in any script (secure_filename kept only ASCII:
     # "日本語の報告.pdf" became "pdf"); on disk it is a random id with a plain extension
-    original_name = "".join(ch for ch in os.path.basename(file.filename.replace("\\", "/")) if ch.isprintable()).strip()[:200] or "document"
-    ext = os.path.splitext(original_name)[1].lower()
+    raw_name = "".join(ch for ch in os.path.basename(file.filename.replace("\\", "/")) if ch.isprintable()).strip() or "document"
+    stem, ext = os.path.splitext(raw_name)
+    ext = ext.lower()
+    original_name = (stem[:max(1, 200 - len(ext))] + ext) if len(raw_name) > 200 else raw_name
     stored_name = uuid.uuid4().hex + (ext if ext[1:].isascii() and ext[1:].isalnum() else "")
     project_dir = os.path.join(UPLOAD_DIR, str(project_id))
     os.makedirs(project_dir, exist_ok=True)
-    file.save(os.path.join(project_dir, stored_name))
+    disk_path = os.path.join(project_dir, stored_name)
+    file.save(disk_path)
 
     db = get_db()
     now = datetime.utcnow().isoformat()
-    doc_id = db.execute(
-        """INSERT INTO documents (project_id, category, filename, stored_name, uploaded_by, uploaded_at, review_status)
-           VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        (project_id, category, original_name, stored_name, uploaded_by, now, doc_review.PENDING if pending else doc_review.ACCEPTED),
-    ).lastrowid
-    touch_project(db, project_id)
-    db.commit()
+    try:
+        doc_id = db.execute(
+            """INSERT INTO documents (project_id, category, filename, stored_name, uploaded_by, uploaded_at, review_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (project_id, category, original_name, stored_name, uploaded_by, now, doc_review.PENDING if pending else doc_review.ACCEPTED),
+        ).lastrowid
+        touch_project(db, project_id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        try:
+            os.remove(disk_path)
+        except OSError:
+            pass
+        raise
     if not pending:
         mirror_document(project_id, category, original_name, stored_name)
     return original_name, doc_id
@@ -992,8 +1013,13 @@ def document_delete(project_id, doc_id):
         flash("That is the signed sign-off copy — it is the record of acceptance and cannot be deleted", "error")
         return redirect(url_for("project_detail", project_id=project_id))
     touch_project(db, project_id)
-    if not soft_delete("documents", doc_id):
+    if not soft_delete("documents", doc_id, commit=False):
+        db.rollback()
         abort(404)   # deleted by another request a moment ago
+    ask = doc_review.ask_of(db, doc_id)
+    if ask:
+        asks.reset(db, ask["task_id"])
+    db.commit()
     audit_log("delete_document", "document", doc_id, doc["filename"], f"project_id={project_id}")
     offer_undo("undo_document", doc_id=doc_id)
     flash(f"Deleted {doc['filename']}. Undo {undo_note()}")
@@ -1113,8 +1139,10 @@ def participant_add(project_id):
             "ON CONFLICT(project_id, user_id) DO UPDATE SET role = excluded.role",
             (project_id, user["id"], role, session["user_id"], datetime.utcnow().isoformat()),
         )
-        moot = approvals.approver_left(db, project_id, before)   # the approver re-roled away: their open request is withdrawn
+        moot = approvals.approver_left(db, project_id, before, tell=False)   # the approver re-roled away: their open request is withdrawn
         db.commit()
+        if moot:
+            approvals.tell_withdrawn(project_id, "the approver left the rollout", to=[before["id"]])
         audit_log("add_participant", "project", project_id, project["name"], f"{user['name']} as {role}" + (f"; {moot} pending approval withdrawn" if moot else ""))
         # create told the team "You are on …" as Coordinators; a role set within the minute does not tell them twice (sim P3)
         told = db.execute("SELECT 1 FROM notifications WHERE user_id = ? AND project_id = ? AND title LIKE 'You are on %' AND created_at > ?",
@@ -1159,11 +1187,12 @@ def participant_invite(project_id):
                 (email, name, email, now, policy("default_theme"), policy("default_accent")),
             )
             user = db.execute("SELECT * FROM users WHERE lower(email) = ?", (email,)).fetchone()
-            audit_log("create_user", "user", user["id"], email, "external, invited")
         if user["id"] == project["owner_id"]:
+            db.rollback()
             flash("That is the project manager", "error")
             return redirect(url_for("project_detail", project_id=project_id) + "#team")
         if _wrong_kind_for_role(user, role):   # the invite is a second way onto the team (system map #14)
+            db.rollback()
             flash(_WRONG_KIND, "error")
             return redirect(url_for("project_detail", project_id=project_id) + "#team")
         before = approvals.approver(db, project_id)
@@ -1172,8 +1201,12 @@ def participant_invite(project_id):
             "ON CONFLICT(project_id, user_id) DO UPDATE SET role = excluded.role",
             (project_id, user["id"], role, session["user_id"], now),
         )
-        approvals.approver_left(db, project_id, before)   # an invite may re-role the approver
+        moot = approvals.approver_left(db, project_id, before, tell=False)   # an invite may re-role the approver
         db.commit()
+        if created:
+            audit_log("create_user", "user", user["id"], email, "external, invited")
+        if moot:
+            approvals.tell_withdrawn(project_id, "the approver left the rollout", to=[before["id"]])
         audit_log("invite_participant", "project", project_id, project["name"], f"{email} as {role}")
         if not created:   # an existing account gets the bell item participants/add gives; a new one has its sign-in link (mail)
             notify_users([user["id"]], "assigned", project_id, f"You are on {escape(project['name'])}",
@@ -1223,8 +1256,10 @@ def participant_remove(project_id, participant_id):
         kind = db.execute("SELECT kind FROM users WHERE id = ?", (row["user_id"],)).fetchone()[0]
         moved = db.execute("UPDATE tasks SET assignee_id = ? WHERE project_id = ? AND assignee_id = ? AND done = 0",
                            (project["owner_id"], project_id, row["user_id"])).rowcount if kind == "external" else 0
-        moot = approvals.approver_left(db, project_id, before)
+        moot = approvals.approver_left(db, project_id, before, tell=False)
         db.commit()
+        if moot:
+            approvals.tell_withdrawn(project_id, "the approver left the rollout", to=[before["id"]])
         said = "".join([f"; {moved} open {plural(moved, 'task')} moved to the project manager" if moved else "",
                         f"; {moot} pending approval withdrawn (the approver left)" if moot else ""])
         audit_log("remove_participant", "project", project_id, project["name"], f"{row['name']} ({row['role']}){said}")
@@ -1312,10 +1347,19 @@ def undo_project(project_id):
     if twin:   # one live rollout per deal id (idx_projects_intake_deal_live)
         flash(f"Not restored: '{twin['name']}' is the live rollout for deal {project['intake_deal_id']} now", "error")
         return redirect(url_for("project_detail", project_id=twin["id"]))
-    if not restore_deleted("projects", project_id):
+    db = get_db()
+    cutoff = (datetime.utcnow() - timedelta(minutes=policy("undo_minutes", db))).isoformat()
+    if not stamp or stamp < cutoff:
         flash("Too late to undo — the undo window has passed", "error")
         return redirect(url_for("projects_list"))
-    db = get_db()
+    done = db.execute(
+        "UPDATE projects SET deleted_at = NULL WHERE id = ? AND deleted_at = ? AND deleted_at >= ?",
+        (project_id, stamp, cutoff),
+    ).rowcount
+    if not done:
+        db.rollback()
+        flash("Too late to undo — the undo window has passed", "error")
+        return redirect(url_for("projects_list"))
     # only the documents that went with the project; one deleted on its own stays deleted
     db.execute("UPDATE documents SET deleted_at = NULL WHERE project_id = ? AND deleted_at = ?", (project_id, stamp))
     db.commit()
@@ -1329,12 +1373,15 @@ def undo_project(project_id):
 @permission_required("delete_document")
 def undo_document(doc_id):
     db = get_db()
-    row = db.execute("SELECT project_id FROM documents WHERE id = ?", (doc_id,)).fetchone()
+    row = db.execute("SELECT project_id, review_status FROM documents WHERE id = ?", (doc_id,)).fetchone()
     if row is None:
         abort(404)
     load_project(row["project_id"])   # visible to this session, and theirs to manage
     if not project_allows(row["project_id"], "manage_documents"):
         abort(403)
+    if row["review_status"] == doc_review.REJECTED:
+        flash("A rejected upload cannot be restored — ask them to upload a new file", "error")
+        return redirect(url_for("project_detail", project_id=row["project_id"]))
     if not restore_deleted("documents", doc_id):
         flash("Too late to undo — the undo window has passed", "error")
         return redirect(url_for("project_detail", project_id=row["project_id"]))

@@ -33,7 +33,7 @@ def clean_ids(raw):
     """The posted waits_on as a list of distinct ints, or ValueError."""
     if raw in (None, ""):
         return []
-    if not isinstance(raw, list) or any(isinstance(x, bool) or not isinstance(x, (int, str)) or not str(x).isdigit() for x in raw):
+    if not isinstance(raw, list) or any(isinstance(x, bool) or not isinstance(x, (int, str)) or not (str(x).isascii() and str(x).isdigit()) for x in raw):
         raise ValueError("Send waits_on as a list of task ids")
     return list(dict.fromkeys(int(x) for x in raw))
 

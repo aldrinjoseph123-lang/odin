@@ -310,7 +310,8 @@ def send(project, body, author, commit=True):
     # a double submit (two clicks, two tabs) sends one version, not two (F-M5)
     last = latest(pid)
     if last and last["status"] == "sent" and last["created_by"] == author and last["created_at"] >= (datetime.utcnow() - timedelta(seconds=10)).isoformat():
-        db.rollback()
+        if commit:
+            db.rollback()
         raise ValueError(f"Version {last['version']} was sent a moment ago")
     version = db.execute("SELECT COALESCE(MAX(version), 0) + 1 FROM signoffs WHERE project_id = ?", (pid,)).fetchone()[0]
     db.execute(f"UPDATE signoffs SET status = 'withdrawn' WHERE project_id = ? AND status IN ({','.join('?' * len(OPEN))})", (pid, *OPEN))
@@ -465,8 +466,6 @@ def waive(project, reason, author):
     reason = text_field(reason, 1000, "Reason", multiline=True)
     if len(reason) < 10:
         raise ValueError("Give the reason in a sentence")
-    if done := completed(project["id"]):
-        raise ValueError(_closed(done))
     early = sendable(project)   # a waiver stands in for the signatures, not for the stages before them (sim L-12)
     if early:
         raise ValueError(early.replace("Send the sign-off", "Waive the sign-off"))

@@ -264,6 +264,8 @@ def _run_portfolio(db, feature, job):
     if job["requested_by"] is None and row and json.loads(row[0]).get("inputs_hash") == digest:
         return {"skipped": "nothing changed since the last answer"}
     out, meta = run(feature, inputs, config(db), log={"job_id": job["id"], "user": job["requested_by"] or "night shift"})
+    if _cancelled(db, job):
+        return {"cancelled": True}
     _put(db, f"ai.latest.{feature.key}", json.dumps({"payload": out, "model": meta["model"], "fingerprint": status(db).get("fingerprint"),
                                                      "prompt_hash": meta["prompt_hash"], "seconds": meta["seconds"], "inputs_hash": digest,
                                                      "created_at": _now()}, ensure_ascii=False))

@@ -60,8 +60,9 @@ def _staff(db):
 
 def _cell(week, tasks, task_h, pm_h, capacity):
     hours = round(task_h + pm_h, 1)
+    pct = round(100 * hours / capacity) if capacity and capacity > 0 else 0
     return {"week": week, "tasks": tasks, "task_hours": round(task_h, 1), "pm_hours": pm_h, "hours": hours,
-            "pct": round(100 * hours / capacity), "level": level(hours, capacity)}
+            "pct": pct, "level": level(hours, capacity) if capacity and capacity > 0 else "ok"}
 
 
 def _people(db, first, weeks):

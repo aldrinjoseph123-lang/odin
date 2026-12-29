@@ -71,7 +71,7 @@ def clean_questions(raw):
                 raise ValueError(f"Question {i}: between 2 and 20 choices")
             item["choices"] = choices
         key = q.get("key")
-        item["key"] = key if isinstance(key, str) and key.startswith("q") and key[1:].isdigit() and key not in keys else None
+        item["key"] = key if isinstance(key, str) and key.startswith("q") and key[1:].isascii() and key[1:].isdigit() and key not in keys else None
         keys.add(item["key"])
         out.append(item)
     taken = {q["key"] for q in out if q["key"]}
@@ -219,7 +219,7 @@ def listing(project_id, user_id=None):
                 "answers": [{"key": q["key"], "label": q["label"], "value": given[q["key"]]["value"]} for q in qs if q["key"] in given],
                 "answered_by": next(iter(given.values()))["by_name"] if given else None,
                 "answered_at": next(iter(given.values()))["at"] if given else None, "file": None}
-        if FILE_KEY in given and str(given[FILE_KEY]["value"]).isdigit():
+        if FILE_KEY in given and (v := str(given[FILE_KEY]["value"])).isascii() and v.isdigit():
             doc = db.execute("SELECT id, filename, review_status FROM documents WHERE id = ? AND project_id = ? AND deleted_at IS NULL",
                              (int(given[FILE_KEY]["value"]), project_id)).fetchone()
             # review: "pending" while staff have not accepted it yet (services/doc_review.py)

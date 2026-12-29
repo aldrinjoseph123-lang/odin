@@ -98,7 +98,7 @@ def main():
     # what was written about the wiped projects: the AI's cached portfolio
     # words, and the sign-up pointer of accounts that joined through one
     db.execute("DELETE FROM settings WHERE key LIKE 'ai.latest.%'")
-    db.execute("UPDATE users SET signup_project_id = NULL")
+    db.execute("UPDATE users SET signup_project_id = NULL, signup_project_role = NULL")
     # The id counters are kept: the audit log survives the reset, and a new
     # project 1 would otherwise show the wiped project 1's history (test report OPS-6).
     from datetime import datetime
@@ -116,6 +116,9 @@ def main():
             if os.path.isdir(path):
                 removed += sum(len(f) for _, _, f in os.walk(path))
                 shutil.rmtree(path)
+            elif os.path.isfile(path):
+                os.remove(path)
+                removed += 1
 
     print(f"\nDone. Removed {sum(before.values())} rows and {removed} file(s).")
     print(f"Pre-reset backup: {backup}")

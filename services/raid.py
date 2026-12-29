@@ -33,19 +33,19 @@ def clean(body, project_id, existing=None):
         if body.get(k) is not None and not isinstance(body.get(k), str):
             raise ValueError(f"Send the {k.replace('_', ' ')} as text")
     kind = body.get("kind", existing["kind"] if existing else None)
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError("Pick a kind: risk, issue, decision or blocker")
     title = text_field(body.get("title", existing["title"] if existing else ""), 200, "Title")   # too long is said, never cut (P2-27)
     if not title:
         raise ValueError("Give it a title")
     impact = body.get("impact", existing["impact"] if existing else "medium")
-    if impact not in LEVELS:
+    if not isinstance(impact, str) or impact not in LEVELS:
         raise ValueError("Impact is low, medium or high")
     likelihood = body.get("likelihood", existing["likelihood"] if existing else None) if kind == "risk" else None
-    if likelihood is not None and likelihood not in LEVELS:
+    if likelihood is not None and (not isinstance(likelihood, str) or likelihood not in LEVELS):
         raise ValueError("Likelihood is low, medium or high")
     status = body.get("status", existing["status"] if existing and existing["kind"] == kind else STATUSES[kind][0])
-    if status not in STATUSES[kind]:
+    if not isinstance(status, str) or status not in STATUSES[kind]:
         *rest, last = STATUSES[kind]
         raise ValueError(f"{'An' if kind[0] in 'aeiou' else 'A'} {kind}'s status is {', '.join(rest)} or {last}")
     try:

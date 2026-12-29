@@ -106,7 +106,7 @@ def save(template_id, items):
     ids = {}
     for position, r in enumerate(rows):
         vals = (r["stage_id"], r["title"], r["role"], r["offset_days"], r["estimate_hours"], position)
-        old = int(r["key"]) if r["key"].isdigit() and int(r["key"]) in have else None
+        old = int(r["key"]) if r["key"].isascii() and r["key"].isdigit() and int(r["key"]) in have else None
         if old is not None and old not in ids.values():
             db.execute("UPDATE template_tasks SET stage_id = ?, title = ?, role = ?, offset_days = ?, estimate_hours = ?, position = ? WHERE id = ?", (*vals, old))
             ids[r["key"]] = old
