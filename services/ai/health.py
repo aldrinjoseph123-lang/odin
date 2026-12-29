@@ -161,6 +161,9 @@ def validate_all(db, run_id=None):
         return {"ok": False, "reason": exc.reason}
     results = {}
     for f in FEATURES.values():
+        if run_id:
+            db.execute("UPDATE ai_jobs SET heartbeat_at = ? WHERE id = ? AND status IN ('running', 'cancelling')", (_now(), run_id))
+            db.commit()
         results[f.key] = validate_feature(db, f, cfg, fp, run_id)
         _put(db, STATUS_SETTING, json.dumps({**status(db), "checked_at": _now()}))
     # a validation queued while this one ran (or before a direct call) has nothing left to prove
@@ -295,7 +298,8 @@ def work_once(db):
     if not job:
         return None
     # compare-and-set: a second worker (the --once cron beside the service) or a cancel got there first
-    claimed = db.execute("UPDATE ai_jobs SET status = 'running', started_at = ? WHERE id = ? AND status = 'queued'", (_now(), job["id"])).rowcount
+    now_iso = _now()
+    claimed = db.execute("UPDATE ai_jobs SET status = 'running', started_at = ?, heartbeat_at = ? WHERE id = ? AND status = 'queued'", (now_iso, now_iso, job["id"])).rowcount
     db.commit()
     if not claimed:
         return None
@@ -328,9 +332,9 @@ def tick(db, now_local=None):
     from policies import local_now, policy
     if status(db)["state"] == "off":
         return None
-    # a job left "running" by a worker that died is not running
+    # a job left "running" without a fresh heartbeat is not running
     stale = (datetime.utcnow() - timedelta(hours=1)).isoformat()
-    db.execute("UPDATE ai_jobs SET status = 'failed', error = 'interrupted', finished_at = ? WHERE status IN ('running', 'cancelling') AND started_at < ?", (_now(), stale))
+    db.execute("UPDATE ai_jobs SET status = 'failed', error = 'interrupted', finished_at = ? WHERE status IN ('running', 'cancelling') AND COALESCE(heartbeat_at, started_at) < ?", (_now(), stale))
     db.commit()
     st = status(db)
     last = st.get("checked_at")

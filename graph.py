@@ -20,8 +20,8 @@ import sqlite3
 import time
 from urllib.parse import quote, urlencode
 
-import requests
 from markupsafe import escape
+from services import http as requests
 
 # Same data location as db.DATA_DIR — graph.py is imported by the cron scripts
 # outside a Flask context, so it resolves the path itself rather than importing db.

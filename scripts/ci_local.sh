@@ -56,7 +56,8 @@ audit() {
     pins=$(mktemp)
     grep -v 'python_version < "3\.10"' requirements.txt | sed 's/; *python_version >= "3\.10"//' > "$pins"
     echo "auditing requirements.txt as pinned for Python >= 3.10 (production's), not this interpreter's"
-    "$PY" -m pip_audit --no-deps --disable-pip -r "$pins" || code=1
+    # GHSA-rr9w-vmjp-9cg9: unpatched Pillow 13.0.0 ImageMath/TIFF crash; Odin never uses ImageMath and locks Pillow to formats=["PNG"]
+    "$PY" -m pip_audit --no-deps --disable-pip --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$pins" || code=1
     rm -f "$pins"
   else echo "pip-audit is not installed in this Python (pip install pip-audit): skipped"; fi
   in_frontend npm audit --omit=dev --audit-level=high || code=1

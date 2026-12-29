@@ -263,7 +263,7 @@ def _backfill_stage_entered_at(db):
 # PRAGMA user_version. Raise SCHEMA_VERSION in any release that adds a table,
 # column, permission or alert type. A database above it was written by a newer
 # release, so this code is a rollback: it boots, but deletes nothing.
-SCHEMA_VERSION = 5   # v2.1.0: projects.approver_id, alert type task_stalled
+SCHEMA_VERSION = 6   # v2.2.0: ai_jobs.heartbeat_at, idx_status_notes_project_stage
 # 3 = v2.0.0: fields, gates, task links, asks, milestones, rules, workload, intake, notification kinds
 
 # Names retired from PERMISSIONS / ALERT_TYPES; their rows are deleted on boot.
@@ -477,7 +477,9 @@ def migrate_db(db):
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, feature TEXT, project_id INTEGER REFERENCES projects(id),
         payload TEXT, status TEXT NOT NULL DEFAULT 'queued', requested_by TEXT,
-        created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, result TEXT, error TEXT)""")
+        created_at TEXT NOT NULL, started_at TEXT, heartbeat_at TEXT, finished_at TEXT, result TEXT, error TEXT)""")
+    if "heartbeat_at" not in {row[1] for row in db.execute("PRAGMA table_info(ai_jobs)")}:
+        db.execute("ALTER TABLE ai_jobs ADD COLUMN heartbeat_at TEXT")
     db.execute("""CREATE TABLE IF NOT EXISTS ai_checks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id INTEGER, kind TEXT NOT NULL, feature TEXT, model TEXT, fingerprint TEXT, prompt_hash TEXT,
@@ -552,6 +554,7 @@ def migrate_db(db):
     # every project scanned the whole table (test report OPS-11: 4.3 s at 2,000 projects, 96 ms with them)
     db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks (project_id, done)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_status_notes_project ON status_notes (project_id, created_at)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_status_notes_project_stage ON status_notes (project_id, prev_stage, created_at)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_documents_project ON documents (project_id, category)")
     # Customer approval of a stage change, when the project asks for it.
     # One row per change; a newer change supersedes an undecided older one.

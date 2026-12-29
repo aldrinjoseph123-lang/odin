@@ -11,16 +11,16 @@
 # bump the tag and its digest together, and pin the multi-arch index digest (the
 # one `docker buildx imagetools inspect` prints), not a single platform's image
 # digest (Docker Hub's tags API lists those: the amd64 one comes first):
-#   docker buildx imagetools inspect node:22.23.3-slim --format '{{.Manifest.Digest}}'
-#   docker buildx imagetools inspect python:3.12.15-slim --format '{{.Manifest.Digest}}'
-FROM node:22.23.3-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392 AS frontend
+#   docker buildx imagetools inspect node:22.24.0-slim --format '{{.Manifest.Digest}}'
+#   docker buildx imagetools inspect python:3.12.16-slim --format '{{.Manifest.Digest}}'
+FROM node:22.24.0-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.12.15-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+FROM python:3.12.16-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -58,7 +58,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 ENTRYPOINT ["docker-entrypoint.sh"]
 # The access line ends with the request id the app sets (X-Request-Id), so it
 # can be matched with the app's log line and with the reference on an error page.
-CMD ["gunicorn", "--preload", "--workers", "2", "--threads", "4", \
+CMD ["gunicorn", "--preload", "--workers", "2", "--threads", "4", "--timeout", "120", \
+     "--worker-tmp-dir", "/dev/shm", \
      "--bind", "0.0.0.0:8000", "--access-logfile", "-", "--error-logfile", "-", \
      "--access-logformat", "%(h)s %(l)s %(u)s %(t)s \"%(r)s\" %(s)s %(b)s \"%(f)s\" \"%(a)s\" %({x-request-id}o)s", \
      "--logger-class", "gunicorn_logger.RedactingLogger", "wsgi:app"]

@@ -27,16 +27,23 @@ def proposals(db=None):
     db = db or get_db()
     cal = workdays.calendar(db)
     minimum = policy("sla_min_visits", db)
+    all_projects = db.execute("SELECT * FROM projects WHERE deleted_at IS NULL AND stage_template_id IS NOT NULL").fetchall()
+    by_template = {}
+    for p in all_projects:
+        by_template.setdefault(p["stage_template_id"], []).append(p)
     notes = {}
-    for n in db.execute("SELECT project_id, stage, created_at FROM status_notes ORDER BY created_at"):
-        notes.setdefault(n["project_id"], []).append(n)
+    if all_projects:
+        ids = [p["id"] for p in all_projects]
+        marks = ",".join("?" * len(ids))
+        for n in db.execute(f"SELECT project_id, stage, created_at FROM status_notes WHERE project_id IN ({marks}) ORDER BY created_at", ids):
+            notes.setdefault(n["project_id"], []).append(n)
     out = []
     for t in db.execute("SELECT id, name FROM stage_templates ORDER BY id").fetchall():
         stages = stage_ops.list_stages("template", t["id"])
         if not stages:
             continue
         durations = {s["name"]: [] for s in stages}
-        for p in db.execute("SELECT * FROM projects WHERE deleted_at IS NULL AND stage_template_id = ?", (t["id"],)).fetchall():
+        for p in by_template.get(t["id"], ()):
             timeline = stage_timeline(p, notes.get(p["id"], []), stages[0]["name"])
             for (name, entered), (_, left) in zip(timeline, timeline[1:]):
                 if name in durations:

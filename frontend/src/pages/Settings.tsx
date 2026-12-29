@@ -517,7 +517,7 @@ function Template({ t, onlyOne, busy, send, categories }: { t: SettingsData["tem
           <Input value={name} onChange={(e) => setName(e.target.value)} aria-label={`Rename template ${t.name}`} maxLength={80} className="h-8 min-w-40 flex-1 text-[14px] font-semibold" />
           {name !== t.name && <Button type="submit" size="sm" variant="outline" loading={busy}>Rename</Button>}
         </form>
-        <span className="whitespace-nowrap text-[12px] text-muted-foreground">{t.projects} project{t.projects === 1 ? "" : "s"}</span>
+        <span className="whitespace-nowrap text-[12px] text-muted-foreground">{t.projects} rollout{t.projects === 1 ? "" : "s"}</span>
         <button type="button" aria-disabled={busy || onlyOne || undefined} onClick={() => { if (!onlyOne) void send(`${base}/delete`, {}, `Delete template ${t.name}? Rollouts keep their own copies.`) }} aria-label={`Delete template ${t.name}`} className="text-muted-foreground hover:text-destructive aria-disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /></button>
       </div>
       <StageListEditor key={stageRowsKey(t.stages)} rows={t.stages} busy={busy} send={send} label={t.name} categories={categories} templateId={t.id}

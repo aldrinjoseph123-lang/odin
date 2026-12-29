@@ -15,7 +15,10 @@ from functools import lru_cache
 MAP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "system-map.html")
 SHOWN_AREAS = ("Server", "Screens")
 SKIP = re.compile(r"^(Version \d|System map|Docs?:|Tests?:|CI:|Merge )", re.I)
-PATHISH = re.compile(r"\s*\(?\b[\w.-]*/[\w./-]*\)?|\s*\b[\w-]+\.(py|tsx?|jsx?|md|sh|json|sql|html|ya?ml|css)\b")
+PATHISH = re.compile(
+    r"\s*\(?\b(?:routes|services|frontend|deploy|scripts|docs|templates|static|tests|\.github|\.claude)/[\w./-]*\)?"
+    r"|\s*\(?\b[\w-]+\.(?:py|tsx?|jsx?|md|sh|json|sql|html|ya?ml|css)\b\)?"
+)
 MAX_ITEMS = 12
 
 

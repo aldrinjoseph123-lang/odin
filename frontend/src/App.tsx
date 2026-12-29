@@ -3,22 +3,21 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import AppShell from "@/components/AppShell"
 import { SettingsLayout } from "@/components/SettingsLayout"
 import { ErrorBoundary } from "@/components/ErrorBoundary"
-import Flow from "@/pages/Flow"
-import { LoadError } from "@/components/PageSkeleton"
+import { LoadError, PageSkeleton } from "@/components/PageSkeleton"
 import { lazyPage } from "@/lib/lazyPage"
 import { installDrafts } from "@/lib/drafts"
 
+const Flow = lazyPage(() => import("@/pages/Flow"))
 // the dashboard carries the chart library: its own chunk, fetched on first visit
 const Dashboard = lazyPage(() => import("@/pages/Dashboard"))
-import { PageSkeleton } from "@/components/PageSkeleton"
-import Projects from "@/pages/Projects"
+const Projects = lazyPage(() => import("@/pages/Projects"))
 const Project = lazyPage(() => import("@/pages/Project"))
 const ProjectForm = lazyPage(() => import("@/pages/ProjectForm"))
 const Account = lazyPage(() => import("@/pages/Account"))
 const MyWork = lazyPage(() => import("@/pages/MyWork"))
 const People = lazyPage(() => import("@/pages/People"))
 const Person = lazyPage(() => import("@/pages/Person"))
-import Alerts from "@/pages/Alerts"
+const Alerts = lazyPage(() => import("@/pages/Alerts"))
 // the admin pages: most people never open them, so they are not in the main bundle (advice A21)
 const Users = lazyPage(() => import("@/pages/Users"))
 const Audit = lazyPage(() => import("@/pages/Audit"))
@@ -130,11 +129,11 @@ export default function App() {
         <Route path="/join/:token" element={<Suspense fallback={null}><Join /></Suspense>} />
         <Route path="/auth/reset" element={<ForgotPassword />} />
         <Route path="/auth/reset/:token" element={<ForgotPassword />} />
-        <Route path="/board" element={<Protected>{(user) => <Flow user={user} />}</Protected>} />
+        <Route path="/board" element={<Protected>{(user) => admin(<Flow user={user} />)}</Protected>} />
         <Route path="/dashboard" element={<Protected>{(user) => user.kind === "external"
           ? <Navigate to="/board" replace />   /* partners always get the flow (test report UX-5: a bookmark showed a bare 403) */
           : <Suspense fallback={<PageSkeleton />}><Dashboard user={user} /></Suspense>}</Protected>} />
-        <Route path="/projects" element={<Protected>{(user) => <Projects user={user} />}</Protected>} />
+        <Route path="/projects" element={<Protected>{(user) => admin(<Projects user={user} />)}</Protected>} />
         <Route path="/projects/new" element={<Protected>{(user) => <Remount search>{admin(<ProjectForm user={user} />)}</Remount>}</Protected>} />
         <Route path="/projects/:id/edit" element={<Protected>{(user) => <Remount>{admin(<ProjectForm user={user} />)}</Remount>}</Protected>} />
         <Route path="/projects/:id/signoff" element={<Protected>{(user) => <Remount><Suspense fallback={<PageSkeleton />}><Signoff user={user} /></Suspense></Remount>}</Protected>} />
@@ -148,7 +147,7 @@ export default function App() {
         <Route path="/people" element={<Protected>{(user) => admin(<People user={user} />)}</Protected>} />
         <Route path="/people/workload" element={<Protected>{(user) => admin(<Workload user={user} />)}</Protected>} />
         <Route path="/people/:id" element={<Protected>{(user) => <Remount>{admin(<Person user={user} />)}</Remount>}</Protected>} />
-        <Route path="/alerts" element={<Protected>{(user) => <Alerts user={user} />}</Protected>} />
+        <Route path="/alerts" element={<Protected>{(user) => admin(<Alerts user={user} />)}</Protected>} />
         <Route path="/analytics" element={<Protected>{(user) => admin(<Analytics user={user} />)}</Protected>} />
         <Route path="/settings" element={<Navigate to="/settings/general" replace />} />
         <Route path="/settings/rbac" element={<Protected>{(user) => <SettingsLayout user={user}>{admin(<Rbac user={user} />)}</SettingsLayout>}</Protected>} />

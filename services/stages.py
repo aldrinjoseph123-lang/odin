@@ -101,11 +101,11 @@ def move_stage(scope, scope_id, stage_id, direction):
         project = db.execute("SELECT stage FROM projects WHERE id = ?", (scope_id,)).fetchone()
         if project and project["stage"] == stages[-1]["name"]:   # closed: a reorder would reopen it with no note or audit (sim L-6)
             return "The rollout is closed. Move it back to a working stage before changing which stage is last"
-    if names[-1] == SIGNOFF_STAGE and stages[-1]["name"] != SIGNOFF_STAGE:
-        return f"Keep {SIGNOFF_STAGE} before the final closing stage"
     refused = _closes_unsigned(scope, scope_id, names)
     if refused:
         return refused
+    if names[-1] == SIGNOFF_STAGE and stages[-1]["name"] != SIGNOFF_STAGE:
+        return f"Keep {SIGNOFF_STAGE.lower()} before the final closing stage"
     db.execute(f"UPDATE {table} SET position = ? WHERE id = ?", (b["position"], a["id"]))
     db.execute(f"UPDATE {table} SET position = ? WHERE id = ?", (a["position"], b["id"]))
     db.commit()

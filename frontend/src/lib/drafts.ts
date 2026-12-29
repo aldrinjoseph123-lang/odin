@@ -30,7 +30,10 @@ function read(): Stash | null {
 }
 
 function write(stash: Stash | null) {
-  try { stash ? sessionStorage.setItem(KEY, JSON.stringify(stash)) : sessionStorage.removeItem(KEY) } catch { /* private window: nothing kept */ }
+  try {
+    if (stash) sessionStorage.setItem(KEY, JSON.stringify(stash))
+    else sessionStorage.removeItem(KEY)
+  } catch { /* private window: nothing kept */ }
 }
 
 export function stashDrafts(doc: Document | undefined = globalThis.document) {

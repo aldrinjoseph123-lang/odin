@@ -105,15 +105,29 @@ def _audit_filter():
 @app.route("/audit-logs/export.csv")
 @permission_required("manage_settings")
 def audit_logs_export():
+    from flask import stream_with_context
     where, params, _ = _audit_filter()
-    rows = get_db().execute(f"SELECT * FROM audit_logs{where} ORDER BY timestamp DESC", params).fetchall()
-    out = io.StringIO()
-    writer = safe_csv_writer(out)
-    writer.writerow(["timestamp", "username", "action", "resource_type", "resource_id", "resource_name", "details", "ip_address"])
-    for r in rows:
-        writer.writerow([r["timestamp"], r["username"], r["action"], r["resource_type"], r["resource_id"], r["resource_name"], r["details"], r["ip_address"]])
-    audit_log("export_audit_log", details=f"{len(rows)} rows")
-    return Response(out.getvalue(), mimetype="text/csv",
+    snap = get_db().execute(f"SELECT COUNT(*), COALESCE(MAX(id), 0) FROM audit_logs{where}", params).fetchone()
+    count, max_id = snap[0], snap[1]
+    audit_log("export_audit_log", details=f"{count} rows")
+    stream_where = f"{where} AND id <= ?"
+    stream_params = [*params, max_id]
+
+    def generate():
+        buf = io.StringIO()
+        writer = safe_csv_writer(buf)
+        writer.writerow(["timestamp", "username", "action", "resource_type", "resource_id", "resource_name", "details", "ip_address"])
+        yield buf.getvalue()
+        buf.seek(0)
+        buf.truncate(0)
+        cursor = get_db().execute(f"SELECT timestamp, username, action, resource_type, resource_id, resource_name, details, ip_address FROM audit_logs{stream_where} ORDER BY timestamp DESC", stream_params)
+        for r in cursor:
+            writer.writerow([r["timestamp"], r["username"], r["action"], r["resource_type"], r["resource_id"], r["resource_name"], r["details"], r["ip_address"]])
+            yield buf.getvalue()
+            buf.seek(0)
+            buf.truncate(0)
+
+    return Response(stream_with_context(generate()), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=odin-audit-log.csv"})
 
 
@@ -418,8 +432,11 @@ def settings_stage_sla_from_measured(template_id):
         "SELECT * FROM projects WHERE deleted_at IS NULL AND stage_template_id = ?", (template_id,)
     ).fetchall()
     notes_by_project = {}
-    for note in db.execute("SELECT project_id, stage, created_at FROM status_notes ORDER BY created_at"):
-        notes_by_project.setdefault(note["project_id"], []).append(note)
+    if projects:
+        ids = [p["id"] for p in projects]
+        marks = ",".join("?" * len(ids))
+        for note in db.execute(f"SELECT project_id, stage, created_at FROM status_notes WHERE project_id IN ({marks}) ORDER BY created_at", ids):
+            notes_by_project.setdefault(note["project_id"], []).append(note)
     stage_names = [row["name"] for row in stage_ops.list_stages("template", template_id)]
     if not stage_names:
         return _template_change("set_template_slas_from_measured", "Template has no stages")

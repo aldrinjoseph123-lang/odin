@@ -6,7 +6,7 @@ to 40 pages, Office files to 20 MB unpacked, and the text is capped at
 after a minute, so one pathological file cannot stall the scheduler's
 housekeeping or the AI worker. Scanned PDFs (pictures of pages) have no text.
 
-PDF: pypdf. Excel: openpyxl. Word: the document's XML, read with the
+PDF: pypdfium2. Excel: openpyxl. Word: the document's XML, read with the
 standard library. Text, CSV and email (.eml): decoded as text."""
 import os
 import re
@@ -21,11 +21,23 @@ READABLE = ("pdf", "docx", "xlsx", "txt", "csv", "eml")
 
 
 def _pdf(path):
-    import logging
-    from pypdf import PdfReader
-    logging.getLogger("pypdf").setLevel(logging.ERROR)   # a damaged upload is a document without text, not a log line per page
-    reader = PdfReader(path)
-    return "\n\n".join((page.extract_text() or "") for page in reader.pages[:MAX_PAGES])
+    import pypdfium2 as pdfium
+    pdf = pdfium.PdfDocument(path)
+    parts = []
+    try:
+        for i in range(min(len(pdf), MAX_PAGES)):
+            page = pdf[i]
+            try:
+                tp = page.get_textpage()
+                try:
+                    parts.append(tp.get_text_bounded() or "")
+                finally:
+                    tp.close()
+            finally:
+                page.close()
+    finally:
+        pdf.close()
+    return "\n\n".join(parts)
 
 
 def _read_bounded(z, name, limit):

@@ -20,7 +20,7 @@ import socket
 import time
 from urllib.parse import urlsplit
 
-import requests
+from services import http as requests
 
 KEY_SETTING = "ai.api_key"
 LOCAL_SUFFIXES = (".lan", ".local", ".internal", ".home.arpa", ".localdomain")

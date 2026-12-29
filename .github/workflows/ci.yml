@@ -44,7 +44,8 @@ jobs:
         run: sh deploy/test-odin-update.sh
       - name: Dependency advisories (pip-audit)
         continue-on-error: true
-        run: pip install -q pip-audit && pip-audit -r requirements.txt
+        # GHSA-rr9w-vmjp-9cg9: unpatched Pillow 13.0.0 ImageMath/TIFF crash; Odin never uses ImageMath and locks Pillow to formats=["PNG"]
+        run: pip install -q pip-audit && pip-audit --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r requirements.txt
 
   map:
     name: System map & VERSION check (pull requests into main)

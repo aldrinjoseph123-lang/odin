@@ -13,7 +13,7 @@ function destinationAfterLogin(user: Pick<User, "must_change_password" | "must_e
   if (user.must_change_password || user.must_enroll_mfa) return "/account"
   const next = new URLSearchParams(window.location.search).get("next") ?? ""
   // one leading slash, no second slash or backslash, no control characters ("/\\evil.com" and "/\t/evil.com" leave the site)
-  return /^\/(?![\/\\])[^\\\x00-\x1f\x7f]*$/.test(next) ? next : user.home === "board" ? "/board" : "/dashboard"
+  return /^\/(?![/\\])[^\\\x00-\x1f\x7f]*$/.test(next) ? next : user.home === "board" ? "/board" : "/dashboard"
 }
 
 const field = "h-11 text-base"   // 44 px: a comfortable target on a phone; 16 px stops iOS zooming in on focus

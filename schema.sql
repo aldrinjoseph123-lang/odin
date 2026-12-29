@@ -414,6 +414,10 @@ CREATE TABLE IF NOT EXISTS status_notes (
     stage TEXT NOT NULL,
     created_at TEXT NOT NULL,
     guest_visible INTEGER NOT NULL DEFAULT 0,
+    author_id INTEGER,
+    edited_at TEXT,
+    prev_stage TEXT,
+    prev_entered_at TEXT,
     FOREIGN KEY (project_id) REFERENCES projects(id)
 );
 
@@ -597,7 +601,7 @@ CREATE TABLE IF NOT EXISTS ai_jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL, feature TEXT, project_id INTEGER REFERENCES projects(id),
     payload TEXT, status TEXT NOT NULL DEFAULT 'queued', requested_by TEXT,
-    created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, result TEXT, error TEXT
+    created_at TEXT NOT NULL, started_at TEXT, heartbeat_at TEXT, finished_at TEXT, result TEXT, error TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ai_jobs_status ON ai_jobs (status);
 
@@ -638,4 +642,6 @@ CREATE TABLE IF NOT EXISTS doc_text (
     document_id INTEGER PRIMARY KEY REFERENCES documents(id), project_id INTEGER NOT NULL REFERENCES projects(id),
     chars INTEGER NOT NULL DEFAULT 0, text TEXT, error TEXT, extracted_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_status_notes_project_stage ON status_notes (project_id, prev_stage, created_at);
 

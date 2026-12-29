@@ -32,7 +32,6 @@ import time
 from datetime import datetime
 from urllib.parse import urlencode
 
-import requests
 from flask import abort, flash, jsonify, redirect, request, session, url_for
 from markupsafe import escape
 
@@ -40,6 +39,7 @@ from core import app, external_url, login_required, permission_required
 from db import get_db, get_setting, set_setting
 from routes.auth import safe_next_url, start_session
 from security import clean_text
+from services import http as requests
 from services.audit import audit_log
 from services.sealed import seal, unseal
 

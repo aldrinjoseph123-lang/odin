@@ -12,9 +12,8 @@ import json
 import threading
 import time
 
-import requests
-
 import graph
+from services import http as requests
 
 SERVICE_URL = "https://smba.trafficmanager.net/teams"   # Teams' global Bot Framework endpoint
 _token = {"key": None, "value": None, "until": 0.0}   # key: the app it was minted for, so changed credentials never reuse it

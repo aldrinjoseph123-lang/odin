@@ -208,6 +208,14 @@
         "created_at"
       ]
     ],
+    "idx_status_notes_project_stage": [
+      "status_notes",
+      [
+        "project_id",
+        "prev_stage",
+        "created_at"
+      ]
+    ],
     "idx_task_links_project": [
       "task_links",
       [
@@ -241,7 +249,7 @@
       ]
     ]
   },
-  "schema_version": 5,
+  "schema_version": 6,
   "tables": {
     "account_managers": [
       [
@@ -474,6 +482,12 @@
       ],
       [
         "started_at",
+        "TEXT",
+        0,
+        0
+      ],
+      [
+        "heartbeat_at",
         "TEXT",
         0,
         0

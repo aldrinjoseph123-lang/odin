@@ -2801,7 +2801,9 @@ class ContactsAndProjectMetaTestCase(unittest.TestCase):
 
     def test_plan_baseline_forecast_and_health(self):
         from datetime import date as _date
-        today = _date.today()
+        from policies import local_today
+        with self.raw_db() as _db:
+            today = local_today(_db)
         iso = lambda n: (today + timedelta(days=n)).isoformat()   # noqa: E731
         self.new_project(name="Planned", client="C", start_date=iso(-20), target_end_date=iso(30))
         with self.raw_db() as db:
