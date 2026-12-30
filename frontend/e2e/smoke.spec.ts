@@ -139,9 +139,11 @@ test("@smoke the header: every link lands, every button does something", async (
   // theme cycles and is remembered on the account
   const theme = page.getByRole("button", { name: /^Theme:/ })
   const before = await theme.getAttribute("aria-label")
+  const saved = page.waitForResponse((r) => r.url().includes("theme") && r.request().method() !== "GET").catch(() => null)
   await theme.click()
   await expect(theme).not.toHaveAttribute("aria-label", before!)
   const after = (await theme.getAttribute("aria-label"))!.match(/Theme: (\w+)/)![1]
+  await saved
   await page.reload()
   await expect(page.getByRole("button", { name: /^Theme:/ })).toHaveAttribute("aria-label", new RegExp(`Theme: ${after}`))
   // notifications open a list

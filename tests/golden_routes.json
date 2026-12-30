@@ -75,7 +75,7 @@
     "GET /api/projects/<int:project_id>/activity": "401 200 200 200 200 200 200 200",
     "GET /api/projects/<int:project_id>/ai/<key>": "401 404 404 404 404 404 404 404",
     "POST /api/projects/<int:project_id>/ai/<key>": "401 404 404 404 403 403 403 403",
-    "POST /api/projects/<int:project_id>/ai/handover-brief": "401 409 409 409 409 403 403 403",
+    "POST /api/projects/<int:project_id>/ai/handover-brief": "401 409 403 403 403 403 403 403",
     "POST /api/projects/<int:project_id>/ai/jobs/<int:job_id>/cancel": "401 404 404 404 404 404 404 404",
     "POST /api/projects/<int:project_id>/ai/suggestions/<int:suggestion_id>/close": "401 404 404 404 404 404 404 404",
     "POST /api/projects/<int:project_id>/ai/suggestions/<int:suggestion_id>/dismiss": "401 404 404 404 404 404 404 404",

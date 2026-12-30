@@ -547,7 +547,7 @@ def api_ai_handover_brief(project_id):
     from services.ai import complete
     from services.ai.client import AIError
     project = load_project(project_id)
-    if session.get("kind") == "external":
+    if session.get("kind") == "external" or not project_allows(project_id, "manage_project"):
         abort(403)
     body = json_body()
     given = {

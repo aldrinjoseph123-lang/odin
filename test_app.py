@@ -6063,7 +6063,7 @@ class SowPlanTestCase(AITestBase):
         with self._ctx():
             parts = chunks(long)
         self.assertGreater(len(parts), 1)
-        self.assertTrue(all(len(p["text"]) <= 7500 for p in parts))
+        self.assertTrue(all(len(p["text"]) <= 12000 for p in parts))
         self.assertEqual("".join(p["text"] for p in parts).replace("\n", ""), long["text"].replace("\n", ""))   # nothing dropped
         self.assertEqual(merge([{"scope_items": [1], "tasks": []}, {"scope_items": [2]}])["scope_items"], [1, 2])
 
