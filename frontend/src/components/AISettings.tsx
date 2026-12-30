@@ -82,7 +82,7 @@ function Server({ policies, busy, send, hasKey }: { policies: Policy[]; busy: bo
         </label>
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
           <Field label={label("ai_base_url")?.label} hint={label("ai_base_url")?.help} className="content-start">
-            <Input type="url" maxLength={200} placeholder="http://ai.p24.lan:11434/v1" value={f.ai_base_url} onChange={(e) => { setF({ ...f, ai_base_url: e.target.value }); setCheck(null) }} className="max-w-md font-mono" />
+            <Input type="url" maxLength={200} placeholder="http://ai.p24.lan:11434/v1" value={f.ai_base_url} onChange={(e) => { setF({ ...f, ai_base_url: e.target.value }); setCheck(null) }} className="w-full max-w-xl font-mono" />
           </Field>
           <Field label={label("ai_model")?.label} hint={label("ai_model")?.help} className="content-start">
             <Input required maxLength={120} value={f.ai_model} onChange={(e) => { setF({ ...f, ai_model: e.target.value }); setCheck(null) }} className="max-w-xs font-mono" />

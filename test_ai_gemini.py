@@ -36,12 +36,12 @@ class GeminiClientOptTests(unittest.TestCase):
         self.assertEqual(sleeps, [1.0, 4.0])
         for c in req.call_args_list:
             self.assertFalse(c.kwargs["allow_redirects"])
-        # Exhausted 429 raises clean timeout AIError
+        # Exhausted 429 raises clean rate_limit AIError
         with patch("services.ai.client.requests.request", return_value=r429), \
                 patch("services.ai.client.time.sleep"):
             with self.assertRaises(AIError) as err:
                 _request("POST", cfg, "/chat/completions", 10, retries=1, json={})
-        self.assertEqual(err.exception.kind, "timeout")
+        self.assertEqual(err.exception.kind, "rate_limit")
         self.assertIn("429", err.exception.reason)
 
     def test_request_does_not_retry_400_or_401(self):
@@ -77,6 +77,35 @@ class GeminiClientOptTests(unittest.TestCase):
                 chat({"base_url": "http://127.0.0.1:9999/v1", "model": "m"}, [{"role": "user", "content": "hi"}], schema, max_tokens=256)
         self.assertIn("max_tokens (256)", err.exception.reason)
         self.assertIn("thinking tokens", err.exception.reason)
+
+    def test_chat_gemini_skips_temperature_and_avoids_38_response_schema(self):
+        from services.ai.client import chat
+        schema = {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
+        ok_reply = {"model": "models/gemini-flash-latest", "choices": [{"finish_reason": "stop", "message": {"content": '{"ok": true}'}}]}
+        gemini = "https://generativelanguage.googleapis.com/v1beta/openai"
+        orig_msgs = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "hi"}]
+        # gemini-flash-latest / gemini-3.8-flash: omit temperature + use json_object with schema hint
+        for model in ("models/gemini-flash-latest", "gemini-3.8-flash"):
+            with patch("services.ai.client._request", return_value=ok_reply) as req:
+                chat({"base_url": gemini, "model": model, "allow_external": True}, orig_msgs, schema, temperature=0.2)
+            body = req.call_args.kwargs["json"]
+            self.assertNotIn("temperature", body)
+            self.assertEqual(body["response_format"], {"type": "json_object"})
+            self.assertIn("JSON schema", body["messages"][0]["content"])
+            self.assertEqual(orig_msgs[0]["content"], "Be brief.")   # caller's messages not mutated
+        # gemini-3.6-flash: omit temperature, keep strict json_schema
+        with patch("services.ai.client._request", return_value=ok_reply) as req:
+            chat({"base_url": gemini, "model": "models/gemini-3.6-flash", "allow_external": True}, orig_msgs, schema, temperature=0.2)
+        body = req.call_args.kwargs["json"]
+        self.assertNotIn("temperature", body)
+        self.assertEqual(body["response_format"]["type"], "json_schema")
+        # gemini-3.5-flash-lite & local Ollama: keep both temperature and strict json_schema
+        for base, model in ((gemini, "models/gemini-3.5-flash-lite"), ("http://127.0.0.1:9999/v1", "P24-AI")):
+            with patch("services.ai.client._request", return_value=ok_reply) as req:
+                chat({"base_url": base, "model": model}, orig_msgs, schema, temperature=0.2)
+            body = req.call_args.kwargs["json"]
+            self.assertEqual(body["temperature"], 0.2)
+            self.assertEqual(body["response_format"]["type"], "json_schema")
 
 
 class NewAIFeaturesTestCase(unittest.TestCase):
@@ -271,3 +300,47 @@ class NewAIFeaturesTestCase(unittest.TestCase):
         body = resp.get_json()
         for k in ("po_extract", "doc_review_check", "rule_draft", "ask_portfolio", "handover_brief", "widget_draft"):
             self.assertIsInstance(body[k], bool)
+
+    def test_validate_all_paces_external_and_pauses_on_429(self):
+        from services.ai import FEATURES
+        from services.ai.client import AIError
+        from services.ai.health import validate_all
+        first_key = next(iter(FEATURES))
+        cfg = {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "models/gemini-3.6-flash",
+               "key": "k", "timeout": 120, "allow_external": True, "reasoning_effort": "low"}
+        up = {"state": "up", "model": cfg["model"], "fingerprint": f"{cfg['model']}@None"}
+        sleeps = []
+        with self.app.app_context():
+            db = db_module.get_db()
+            with patch("services.ai.health.config", return_value=cfg), \
+                    patch("services.ai.health.heartbeat", return_value=up), \
+                    patch("services.ai.health.chat", return_value=({"status": "ready", "echo": 7}, {"model": cfg["model"], "seconds": 0.4, "usage": {}})), \
+                    patch("services.ai.health.run", side_effect=AIError("The server rate-limited the request (HTTP 429); try again shortly", "rate_limit")) as mock_run, \
+                    patch("services.ai.health._notify_admins") as notify, \
+                    patch("time.sleep", side_effect=sleeps.append):
+                res = validate_all(db)
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["rate_limited"])
+            self.assertEqual(mock_run.call_count, 1)   # stopped immediately after the first 429
+            self.assertEqual(sleeps, [6.0])            # paced between _smoke and feature #1
+            notify.assert_not_called()
+            failed_rows = db.execute("SELECT COUNT(*) FROM ai_checks WHERE kind = 'feature' AND feature = ? AND state = 'failed'", (first_key,)).fetchone()[0]
+            self.assertEqual(failed_rows, 0)           # rate limit never records a failed check
+
+    def test_validate_all_smoke_429_returns_rate_limited(self):
+        from services.ai.client import AIError
+        from services.ai.health import validate_all
+        cfg = {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "models/gemini-3.6-flash",
+               "key": "k", "timeout": 120, "allow_external": True, "reasoning_effort": "low"}
+        up = {"state": "up", "model": cfg["model"], "fingerprint": f"{cfg['model']}@None"}
+        with self.app.app_context():
+            db = db_module.get_db()
+            with patch("services.ai.health.config", return_value=cfg), \
+                    patch("services.ai.health.heartbeat", return_value=up), \
+                    patch("services.ai.health.chat", side_effect=AIError("rate limited (HTTP 429)", "rate_limit")):
+                res = validate_all(db)
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["rate_limited"])
+            smoke_failed = db.execute("SELECT COUNT(*) FROM ai_checks WHERE kind = 'smoke' AND state = 'failed'").fetchone()[0]
+            self.assertEqual(smoke_failed, 0)
+

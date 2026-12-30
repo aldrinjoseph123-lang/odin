@@ -29,7 +29,7 @@ LOCAL_SUFFIXES = (".lan", ".local", ".internal", ".home.arpa", ".localdomain")
 class AIError(Exception):
     """A call that did not produce a usable answer. `reason` is written for
     the admin reading Settings › AI; `kind` is connect | auth | model |
-    invalid | timeout | http."""
+    invalid | timeout | rate_limit | http."""
 
     def __init__(self, reason, kind="http"):
         super().__init__(reason)
@@ -139,7 +139,7 @@ def _request(method, cfg, path, timeout, retries=2, **kwargs):
     if resp.status_code == 404:
         raise AIError(f"{url} not found: the address must be the OpenAI-compatible base, usually ending in /v1", "http")
     if resp.status_code == 429:
-        raise AIError("The server rate-limited the request (HTTP 429); try again shortly", "timeout")
+        raise AIError("The server rate-limited the request (HTTP 429); try again shortly", "rate_limit")
     if resp.status_code == 503:
         raise AIError("The server is busy (queue full); try again shortly", "timeout")
     if resp.status_code >= 400:
@@ -203,20 +203,59 @@ def _log_call(log, cfg, messages, seconds, data=None, error=None):
         pass
 
 
+_GEMINI_NO_TEMP_RE = re.compile(r"(?:^|/)gemini-(?:3\.[6-9]|[4-9]|flash-latest|pro-latest)(?:$|[-:@])", re.I)
+_GEMINI_JSON_OBJECT_RE = re.compile(r"(?:^|/)gemini-(?:3\.8|flash-latest)(?:$|[-:@])", re.I)
+
+
+def is_gemini(cfg):
+    """True when talking to Google's Generative Language API endpoint."""
+    return (urlsplit(cfg.get("base_url") or "").hostname or "").lower() == "generativelanguage.googleapis.com"
+
+
+def _skips_temperature(cfg):
+    """Gemini 3.6+/4 deprecates temperature (warning now, HTTP 400 planned)."""
+    return is_gemini(cfg) and bool(_GEMINI_NO_TEMP_RE.search(cfg.get("model") or ""))
+
+
+def _uses_json_object_workaround(cfg):
+    """Gemini 3.8 Flash (and gemini-flash-latest pointing to it) regressed
+    severely on responseSchema latency in late Nov 2026; ask for json_object
+    with the schema in the system prompt and keep schema_problems() validation."""
+    return is_gemini(cfg) and bool(_GEMINI_JSON_OBJECT_RE.search(cfg.get("model") or ""))
+
+
+def _with_schema_hint(messages, schema):
+    hint = "\n\nReturn only a single JSON object matching this JSON schema:\n" + json.dumps(schema, separators=(",", ":"))
+    out = [dict(m) for m in messages]
+    if out and out[0].get("role") == "system":
+        out[0]["content"] = (out[0].get("content") or "") + hint
+    else:
+        out.insert(0, {"role": "system", "content": hint.strip()})
+    return out
+
+
 def chat(cfg, messages, schema, max_tokens=800, temperature=0.3, log=None):
     """One answer, parsed and checked against `schema`. Returns (data, meta)
     with meta = {model, seconds, usage}. Raises AIError. Every request is
     recorded in ai_calls, with `log` naming the feature, job, project and person."""
-    body = {"model": cfg["model"], "messages": messages, "temperature": temperature, "max_tokens": max_tokens, "stream": False,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}}
+    if _uses_json_object_workaround(cfg):
+        req_messages = _with_schema_hint(messages, schema)
+        resp_format = {"type": "json_object"}
+    else:
+        req_messages = messages
+        resp_format = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}
+    body = {"model": cfg["model"], "messages": req_messages, "max_tokens": max_tokens, "stream": False,
+            "response_format": resp_format}
+    if not _skips_temperature(cfg):
+        body["temperature"] = temperature
     effort = (cfg.get("reasoning_effort") or "").strip()
     if effort:
         body["reasoning_effort"] = effort
     started = time.monotonic()
     try:
-        data = _request("POST", cfg, "/chat/completions", cfg.get("timeout") or 300, json=body)
+        data = _request("POST", cfg, "/chat/completions", cfg.get("timeout") or 120, json=body)
     except AIError as exc:
-        _log_call(log or {}, cfg, messages, round(time.monotonic() - started, 1), error=exc.reason[:300])
+        _log_call(log or {}, cfg, req_messages, round(time.monotonic() - started, 1), error=exc.reason[:300])
         raise
     seconds = round(time.monotonic() - started, 1)
     try:
@@ -224,7 +263,7 @@ def chat(cfg, messages, schema, max_tokens=800, temperature=0.3, log=None):
         finish = choice.get("finish_reason")
         content = choice["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
-        _log_call(log or {}, cfg, messages, seconds, data, "no message in the answer")
+        _log_call(log or {}, cfg, req_messages, seconds, data, "no message in the answer")
         raise AIError("The answer had no message: not an OpenAI-compatible reply", "invalid")
     content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())   # some servers fence JSON even when asked not to
     try:
@@ -232,15 +271,15 @@ def chat(cfg, messages, schema, max_tokens=800, temperature=0.3, log=None):
     except ValueError:
         if finish == "length":
             reason = f"The answer hit max_tokens ({max_tokens}); thinking tokens may have filled the reply budget"
-            _log_call(log or {}, cfg, messages, seconds, data, reason)
+            _log_call(log or {}, cfg, req_messages, seconds, data, reason)
             raise AIError(reason, "invalid")
-        _log_call(log or {}, cfg, messages, seconds, data, "answer was not JSON")
+        _log_call(log or {}, cfg, req_messages, seconds, data, "answer was not JSON")
         raise AIError(f"The answer was not JSON: {content[:120]!r}", "invalid")
     problems = schema_problems(schema, value)
     if problems:
-        _log_call(log or {}, cfg, messages, seconds, data, "answer did not match its form")
+        _log_call(log or {}, cfg, req_messages, seconds, data, "answer did not match its form")
         raise AIError("The answer did not match its form: " + "; ".join(problems[:3]), "invalid")
-    _log_call(log or {}, cfg, messages, seconds, data)
+    _log_call(log or {}, cfg, req_messages, seconds, data)
     return value, {"model": data.get("model") or cfg["model"], "seconds": seconds, "usage": data.get("usage") or {}}
 
 
