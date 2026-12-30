@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { Trash2 } from "lucide-react"
+import { Sparkles, Trash2 } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { Notice } from "@/components/Notice"
 import { PanelTitle } from "@/components/PanelTitle"
@@ -8,7 +8,8 @@ import { SubmitForm } from "@/components/SubmitForm"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { dryRunRule, type DryRun, type RuleAction, type RuleActionKind, type RuleCondition, type RuleConditionKind, type RuleDraft, type RuleOptions, type RulesData } from "@/lib/api"
+import { ApiError, draftRuleWithAI, dryRunRule, type DryRun, type RuleAction, type RuleActionKind, type RuleCondition, type RuleConditionKind, type RuleDraft, type RuleOptions, type RulesData } from "@/lib/api"
+import { useAICaps } from "@/lib/useAICaps"
 import { plural } from "@/lib/format"
 import { blankAction, blankCondition, firstValue } from "@/lib/rules"
 import { checkbox, field as fieldLook, fieldArea } from "@/lib/ui"
@@ -62,7 +63,11 @@ export function RuleEditor({ data, start, busy, onSave, onCancel }: {
   data: RulesData; start: RuleDraft; busy: boolean; onSave: (r: RuleDraft) => unknown; onCancel: () => void
 }) {
   const o = data.options
+  const caps = useAICaps()
   const [r, setR] = useState<RuleDraft>(() => structuredClone(start))
+  const [aiDesc, setAiDesc] = useState("")
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiNote, setAiNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const [dry, setDry] = useState<{ snap: string; result: DryRun } | null>(null)
   const { busy: trying, note: dryNote, act } = useAction()
   const fieldOf = (id?: number) => o.fields.find((f) => f.id === id)
@@ -70,6 +75,26 @@ export function RuleEditor({ data, start, busy, onSave, onCancel }: {
   const setAct = (i: number, a: RuleAction) => setR({ ...r, actions: r.actions.map((x, j) => j === i ? a : x) })
   const draftSnap = JSON.stringify(r)
   const dryStale = !!dry && dry.snap !== draftSnap
+
+  async function draftWithAI() {
+    const desc = aiDesc.trim()
+    if (desc.length < 8 || aiBusy) return
+    setAiBusy(true); setAiNote(null)
+    try {
+      const res = await draftRuleWithAI(desc)
+      setR(res.draft.rule)
+      setDry(null)
+      setAiNote(
+        res.draft.valid
+          ? { text: res.draft.notes || "Draft populated below. Review and dry-run before saving." }
+          : { text: `Draft needs a quick tweak: ${res.draft.error}${res.draft.notes ? ` (${res.draft.notes})` : ""}`, bad: true },
+      )
+    } catch (e) {
+      setAiNote({ text: e instanceof ApiError ? e.message : "Could not draft rule", bad: true })
+    } finally {
+      setAiBusy(false)
+    }
+  }
 
   function submit(e: FormEvent) { e.preventDefault(); void onSave(r) }
   async function tryIt() {
@@ -81,6 +106,20 @@ export function RuleEditor({ data, start, busy, onSave, onCancel }: {
   const actKinds = (Object.keys(data.actions) as RuleActionKind[]).filter((k) => (k !== "set_field" || o.fields.length > 0) && (k !== "add_task" || o.template_tasks.length > 0))
   return (
     <SubmitForm onSubmit={submit} aria-label="Rule" className="grid grid-cols-1 gap-3">
+      {caps.rule_draft && (
+        <div className="grid gap-2 rounded-lg border border-border bg-muted/40 p-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input value={aiDesc} onChange={(e) => setAiDesc(e.target.value)} maxLength={800}
+              placeholder="Describe the rule in plain English, e.g. When a rollout enters Deployment for Remote, email the PM"
+              aria-label="Describe automation with AI" className="h-8 min-w-0 flex-1 text-[13px]" disabled={aiBusy || busy} />
+            <Button type="button" size="sm" variant="outline" loading={aiBusy} disabled={busy || aiDesc.trim().length < 8}
+              onClick={() => void draftWithAI()}>
+              <Sparkles className="h-3.5 w-3.5" aria-hidden /> Draft with AI
+            </Button>
+          </div>
+          {aiNote && <Notice bad={aiNote.bad}>{aiNote.text}</Notice>}
+        </div>
+      )}
       <Field label="Name" className="max-w-md">
         <Input value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} required maxLength={100} placeholder="e.g. Deployment starts: tell the team" className="h-8 text-[13px]" />
       </Field>

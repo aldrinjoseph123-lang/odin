@@ -5571,7 +5571,7 @@ class AIFrameworkTestCase(AITestBase):
         offenders = []
         for path in glob.glob(os.path.join(here, "**", "*.py"), recursive=True):
             rel = os.path.relpath(path, here)
-            if rel.startswith(("services" + os.sep + "ai" + os.sep, "venv", "test_app.py", "node_modules", "frontend")):
+            if rel.startswith(("services" + os.sep + "ai" + os.sep, "venv", "test_app.py", "test_ai_gemini.py", "node_modules", "frontend")):
                 continue
             with open(path, encoding="utf-8") as fh:
                 src = fh.read()
@@ -5655,6 +5655,31 @@ ANSWERS["You draft the lessons from"] = LESSONS_GOOD
 ANSWERS["You explain proposed changes"] = json.dumps({"reasons": [
     "Design took a median of 8 working days over 6 rollouts and 11 or fewer in 80% of them; today's 6 is shorter than most rollouts achieve.",
     "Hand-over took a median of 2 working days over 5 rollouts and 3 or fewer in 80% of them; today's 10 is longer than most rollouts need."]})
+ANSWERS["You extract purchase-order details"] = json.dumps({
+    "po_number": "PO-2026-4418", "po_date": "2026-10-01", "client": "Northwind Clinics",
+    "vendor_name": "Contoso", "product_name": "Defender for Endpoint", "target_end_date": "2026-12-15",
+    "scope_summary": "Deploy endpoint detection and response across 500 Windows workstations.", "missing_notes": ""})
+ANSWERS["You are pre-reviewing an untrusted file"] = json.dumps({
+    "summary": "This file is a catering tax invoice from Example Catering LLC.", "matches_category": False,
+    "category_note": "Expected a signed network diagram in Design.", "missing_items": ["Network diagram"],
+    "flags": ["Wrong document type (invoice)", "Unrelated client"], "verdict": "mismatch"})
+ANSWERS["You translate a plain-English automation request"] = json.dumps({
+    "name": "Notify PM on Outsourced Deployment", "event": "stage_entered",
+    "event_config_category": "", "event_config_field_id": 0, "event_config_value": "",
+    "conditions": [{"kind": "stage", "value": "Deployment", "field_id": 0},
+                   {"kind": "delivery_mode", "value": "Outsourced", "field_id": 0}],
+    "actions": [{"kind": "notify", "roles": ["Project manager"], "user_ids": [], "email": True,
+                 "message": "Outsourced rollout entered Deployment", "template_task_id": 0, "raid_kind": "", "title": "",
+                 "impact": "", "field_id": 0, "value": ""}],
+    "notes": ""})
+ANSWERS["You answer a staff member's question about their visible rollout portfolio"] = json.dumps({
+    "answer": "Firewall refresh [1] is off track due to an open blocker waiting for shipment.", "sources": [1], "found": True})
+ANSWERS["You prepare a concise internal handover or stage-gate briefing"] = json.dumps({
+    "headline": "Design stage waiting on customer approval before Deployment.",
+    "current_state": "Two tasks remain open in Design; schedule is 3 days late.",
+    "open_risks": ["Waiting for customer design approval"], "waiting_on": ["Customer design sign-off"],
+    "immediate_actions": ["Follow up with Ann on approval", "Finish open Design tasks"],
+    "gate_note": "Moving past Design overrides the pending customer approval gate."})
 
 
 class WeeklyWordsTestCase(AITestBase):
@@ -6184,8 +6209,8 @@ class AIGuideRulesTestCase(AITestBase):
         self.assertTrue(bodies)
         for b in bodies:
             self.assertTrue(b["messages"][0]["content"].startswith("You are P24x7-AI, the assistant for Odin."), b["messages"][0]["content"][:60])
-            self.assertLessEqual(len(b["messages"][1]["content"]), 4000)
-            self.assertLessEqual(b["max_tokens"], 1000)
+            self.assertLessEqual(len(b["messages"][1]["content"]), 12000)
+            self.assertLessEqual(b["max_tokens"], 4096)
 
     def test_fit_trims_the_longest_text_then_the_longest_list(self):
         from services.ai import fit

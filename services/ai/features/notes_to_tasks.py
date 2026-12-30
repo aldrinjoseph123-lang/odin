@@ -119,5 +119,5 @@ FEATURE = register(AIFeature(
     description="Finds the actions agreed in pasted meeting minutes and suggests them as tasks with owner, stage and due date, each with the words that state it.",
     prompt="notes_to_tasks.v1.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=refine,
     graders=(finds("tasks", ["cable", "log sample", "design document"], at_least=1.0), owners_right, dated),
-    runs="on_demand", budget_s=150, max_tokens=700, temperature=0.1, takes_input=True, project_role="manage_tasks",
+    runs="on_demand", budget_s=150, max_tokens=1500, temperature=0.1, takes_input=True, project_role="manage_tasks",
 ))

@@ -71,5 +71,5 @@ FEATURE = register(AIFeature(
     prompt="chase_draft.v1.txt", schema=SCHEMA, gather=gather, fixture=fixture, options=options,
     graders=(facts_kept("Ann", "Design", "Site B", "29 Sep", "Sam"), never_says("urgent", "immediately", "asap", "failure", "!"),
              max_words("body", 150)),
-    runs="on_demand", max_tokens=450, temperature=0.3, project_role="manage_project",
+    runs="on_demand", max_tokens=1000, temperature=0.3, project_role="manage_project",
 ))

@@ -263,7 +263,7 @@ def _backfill_stage_entered_at(db):
 # PRAGMA user_version. Raise SCHEMA_VERSION in any release that adds a table,
 # column, permission or alert type. A database above it was written by a newer
 # release, so this code is a rollback: it boots, but deletes nothing.
-SCHEMA_VERSION = 6   # v2.2.0: ai_jobs.heartbeat_at, idx_status_notes_project_stage
+SCHEMA_VERSION = 7   # v2.2.0: ai_calls.cached_tokens, ai_calls.reasoning_tokens
 # 3 = v2.0.0: fields, gates, task links, asks, milestones, rules, workload, intake, notification kinds
 
 # Names retired from PERMISSIONS / ALERT_TYPES; their rows are deleted on boot.
@@ -500,7 +500,13 @@ def migrate_db(db):
     # days, removed with the project.
     db.execute("""CREATE TABLE IF NOT EXISTS ai_calls (
         id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, feature TEXT, job_id INTEGER, project_id INTEGER, username TEXT,
-        model TEXT, input_chars INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER, seconds REAL, ok INTEGER NOT NULL, error TEXT)""")
+        model TEXT, input_chars INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER,
+        cached_tokens INTEGER, reasoning_tokens INTEGER, seconds REAL, ok INTEGER NOT NULL, error TEXT)""")
+    ai_call_cols = {row[1] for row in db.execute("PRAGMA table_info(ai_calls)")}
+    if "cached_tokens" not in ai_call_cols:
+        db.execute("ALTER TABLE ai_calls ADD COLUMN cached_tokens INTEGER")
+    if "reasoning_tokens" not in ai_call_cols:
+        db.execute("ALTER TABLE ai_calls ADD COLUMN reasoning_tokens INTEGER")
     db.execute("CREATE INDEX IF NOT EXISTS idx_ai_calls_at ON ai_calls (at)")
     # Mail and Teams messages waiting for the scheduler's outbox worker
     # (services/outbox.py): kind mail | teams, the message as JSON. A sent row

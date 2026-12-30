@@ -249,7 +249,7 @@
       ]
     ]
   },
-  "schema_version": 6,
+  "schema_version": 7,
   "tables": {
     "account_managers": [
       [
@@ -334,6 +334,18 @@
       ],
       [
         "completion_tokens",
+        "INTEGER",
+        0,
+        0
+      ],
+      [
+        "cached_tokens",
+        "INTEGER",
+        0,
+        0
+      ],
+      [
+        "reasoning_tokens",
         "INTEGER",
         0,
         0

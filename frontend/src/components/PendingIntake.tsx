@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
-import { Inbox } from "lucide-react"
+import { Inbox, Sparkles } from "lucide-react"
 import { Ago } from "@/components/Ago"
 import { Notice } from "@/components/Notice"
 import { PanelLoading } from "@/components/PanelLoading"
@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input"
 import { Tag } from "@/components/ui/tag"
 import { DatePicker } from "@/components/DatePicker"
 import { FieldInput } from "@/components/FieldValues"
-import { confirmIntake, editIntake, pendingIntake, postForm, projectFields, projectForm, type FormReply, type PendingIntake as Meta, type PendingIntakeRow } from "@/lib/api"
+import { ApiError, confirmIntake, editIntake, extractPO, pendingIntake, postForm, projectFields, projectForm, type FormReply, type PendingIntake as Meta, type PendingIntakeRow, type POExtract } from "@/lib/api"
+import { useAICaps } from "@/lib/useAICaps"
 import { askConfirm } from "@/lib/confirm"
 import { toast } from "@/lib/toast"
 import { fieldInput, fmtDate } from "@/lib/format"
@@ -114,9 +115,22 @@ function ConfirmDialog({ row, meta, onClose, onDiscarded, canDiscard = true, onC
   row: PendingIntakeRow; meta: Meta | null; onClose: () => void; onDiscarded: () => void; canDiscard?: boolean; onConfirmed?: (r: FormReply) => void
 }) {
   const navigate = useNavigate()
+  const caps = useAICaps()
   const { busy, note, act } = useAction()
   const canConfirm = meta?.can_confirm === true
   const needLead = meta != null && !meta.can_lead
+  const [poBlob, setPoBlob] = useState<File | null>(null)
+  const [poBusy, setPoBusy] = useState(false)
+  const [poErr, setPoErr] = useState<string | null>(null)
+  const [poPreview, setPoPreview] = useState<POExtract | null>(null)
+  const [poNum, setPoNum] = useState(row.po_number ?? "")
+  async function readPo() {
+    if (!poBlob || poBusy) return
+    setPoBusy(true); setPoErr(null)
+    try { setPoPreview((await extractPO(poBlob)).data) }
+    catch (err) { setPoErr(err instanceof ApiError ? err.message : "Could not read PO") }
+    finally { setPoBusy(false) }
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
@@ -147,9 +161,35 @@ function ConfirmDialog({ row, meta, onClose, onDiscarded, canDiscard = true, onC
             {facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 wrap-anywhere">{v}</dd></div>)}
           </dl>
           <Field label={`${meta?.po_category ?? "Client PO"} document *`} hint="required: no rollout without the PO on file">
-            <Input type="file" name="po_document" required aria-label="Client PO document" className="h-auto py-1" />
+            <Input type="file" name="po_document" required aria-label="Client PO document" className="h-auto py-1"
+              onChange={(e) => { setPoBlob(e.target.files?.[0] ?? null); setPoPreview(null); setPoErr(null) }} />
           </Field>
-          <Field label="PO number"><Input name="po_number" defaultValue={row.po_number ?? ""} maxLength={60} className="h-8 text-[13px]" /></Field>
+          {canConfirm && caps.po_extract && poBlob && (
+            <div className="grid gap-2">
+              <Button type="button" size="sm" variant="outline" loading={poBusy} className="w-fit"
+                onClick={() => void readPo()}>
+                <Sparkles className="h-3.5 w-3.5" aria-hidden /> Read PO with AI
+              </Button>
+              {poErr && <Notice bad>{poErr}</Notice>}
+              {poPreview && (
+                <div className="rounded-lg border border-border bg-muted/40 p-2.5 text-[12px]">
+                  <p className="font-medium">Extracted from PO</p>
+                  <ul className="mt-1 grid gap-0.5 text-muted-foreground">
+                    {poPreview.po_number && <li>PO number: <span className="text-foreground">{poPreview.po_number}</span></li>}
+                    {poPreview.client && <li>Client: <span className="text-foreground">{poPreview.client}</span>{row.client && poPreview.client.toLowerCase() !== row.client.toLowerCase() ? " (differs from CRM)" : ""}</li>}
+                    {poPreview.target_end_date && <li>Target date: <span className="text-foreground">{poPreview.target_end_date}</span></li>}
+                    {poPreview.scope_summary && <li>Scope: {poPreview.scope_summary}</li>}
+                  </ul>
+                  {poPreview.po_number && (
+                    <Button type="button" size="sm" variant="ghost" className="mt-1 h-7 px-2 text-[12px]" onClick={() => setPoNum(poPreview.po_number)}>
+                      Use PO number {poPreview.po_number}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          <Field label="PO number"><Input name="po_number" value={poNum} onChange={(e) => setPoNum(e.target.value)} maxLength={60} className="h-8 text-[13px]" /></Field>
           {needLead && (
             <Field label="Project manager *" hint="You cannot move stages, so name someone who can">
               <select name="owner_id" required defaultValue="" className={fieldLook}>

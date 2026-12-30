@@ -58,5 +58,5 @@ FEATURE = register(AIFeature(
     prompt="customer_words.v4.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=reject_health_colours,
     graders=(facts_kept("Site B", "20 Oct", "24 Oct", "29 Sep", "approv"), never_says("Ravi", "useless", "typical", "sitting on", "ASAP"), no_health_colours(),
              max_words("summary", 75)),
-    runs="on_demand", max_tokens=600, temperature=0.2, takes_input=True,
+    runs="on_demand", max_tokens=1200, temperature=0.2, takes_input=True,
 ))

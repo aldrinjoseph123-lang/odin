@@ -37,14 +37,15 @@ class AIError(Exception):
 
 
 def config(db=None):
-    """The server as configured now: base URL, model, key, timeout."""
+    """The server as configured now: base URL, model, key, timeout, reasoning effort."""
     from db import get_db
     from policies import policy
     from services.sealed import unseal
     db = db or get_db()
     row = db.execute("SELECT value FROM settings WHERE key = ?", (KEY_SETTING,)).fetchone()
     return {"base_url": policy("ai_base_url", db), "model": policy("ai_model", db), "key": unseal(row[0]) if row else "",
-            "timeout": policy("ai_timeout_s", db), "allow_external": policy("ai_allow_external", db)}
+            "timeout": policy("ai_timeout_s", db), "allow_external": policy("ai_allow_external", db),
+            "reasoning_effort": policy("ai_reasoning_effort", db)}
 
 
 def is_local(url):
@@ -100,25 +101,45 @@ def _headers(cfg):
     return h
 
 
-def _request(method, cfg, path, timeout, **kwargs):
+def _retry_after(resp, attempt):
+    """Seconds to wait before retrying HTTP 429/503: honors Retry-After when
+    numeric, else exponential backoff (2s, 4s, ...), clamped to [0.5, 30]."""
+    raw = (getattr(resp, "headers", None) or {}).get("Retry-After")
+    if raw is not None:
+        try:
+            return max(0.5, min(float(str(raw).strip()), 30.0))
+        except (TypeError, ValueError):
+            pass
+    return min(2.0 * (2 ** attempt), 16.0)
+
+
+def _request(method, cfg, path, timeout, retries=2, **kwargs):
     url = cfg["base_url"].rstrip("/") + path
     problem = address_problem(cfg["base_url"], cfg.get("allow_external"))
     if problem:
         raise AIError(problem, "connect")
     host = urlsplit(url).netloc
-    try:
-        # never followed: a redirect could lead rollout text out of the private network past the guard above (P3-7)
-        resp = requests.request(method, url, headers=_headers(cfg), timeout=timeout, allow_redirects=False, **kwargs)
-    except requests.Timeout:
-        raise AIError(f"{host} did not answer within {timeout} seconds", "timeout")
-    except requests.RequestException:
-        raise AIError(f"Cannot reach {host}: no server answering at that address", "connect")
+    resp = None
+    for attempt in range(retries + 1):
+        try:
+            # never followed: a redirect could lead rollout text out of the private network past the guard above (P3-7)
+            resp = requests.request(method, url, headers=_headers(cfg), timeout=timeout, allow_redirects=False, **kwargs)
+        except requests.Timeout:
+            raise AIError(f"{host} did not answer within {timeout} seconds", "timeout")
+        except requests.RequestException:
+            raise AIError(f"Cannot reach {host}: no server answering at that address", "connect")
+        if resp.status_code in (429, 503) and attempt < retries:
+            time.sleep(_retry_after(resp, attempt))
+            continue
+        break
     if 300 <= resp.status_code < 400:
         raise AIError(f"{host} answered with a redirect (HTTP {resp.status_code}); Odin does not follow them: set the address it redirects to", "http")
     if resp.status_code in (401, 403):
         raise AIError("The server refused the API key", "auth")
     if resp.status_code == 404:
         raise AIError(f"{url} not found: the address must be the OpenAI-compatible base, usually ending in /v1", "http")
+    if resp.status_code == 429:
+        raise AIError("The server rate-limited the request (HTTP 429); try again shortly", "timeout")
     if resp.status_code == 503:
         raise AIError("The server is busy (queue full); try again shortly", "timeout")
     if resp.status_code >= 400:
@@ -131,7 +152,7 @@ def _request(method, cfg, path, timeout, **kwargs):
 
 def list_models(cfg, timeout=10):
     """[{id, created}] from GET {base}/models."""
-    data = _request("GET", cfg, "/models", timeout)
+    data = _request("GET", cfg, "/models", timeout, retries=1)
     items = data.get("data") if isinstance(data, dict) else None
     if not isinstance(items, list):
         raise AIError("No model list at /models: not an OpenAI-compatible server", "http")
@@ -140,9 +161,10 @@ def list_models(cfg, timeout=10):
 
 def find_model(models, name):
     """The configured model in the server's list. Ollama lists "P24-AI:latest"
-    for "P24-AI", so an untagged name also matches its :latest."""
+    for "P24-AI", and Gemini prefixes IDs with "models/"."""
     for m in models:
-        if m["id"] == name or (":" not in name and m["id"] == f"{name}:latest"):
+        mid = m["id"]
+        if mid == name or (":" not in name and mid == f"{name}:latest") or ("/" not in name and mid == f"models/{name}"):
             return m
     return None
 
@@ -153,6 +175,14 @@ def fingerprint(model):
     return f"{model['id']}@{model.get('created')}"
 
 
+def _token_details(usage):
+    """(cached_tokens, reasoning_tokens) from OpenAI-compatible usage details,
+    or (None, None) when the server does not report them (e.g. Ollama)."""
+    prompt_d = usage.get("prompt_tokens_details") or {}
+    comp_d = usage.get("completion_tokens_details") or {}
+    return prompt_d.get("cached_tokens"), comp_d.get("reasoning_tokens")
+
+
 def _log_call(log, cfg, messages, seconds, data=None, error=None):
     """One row in ai_calls per request (the AI server's guide asks for it):
     never allowed to break the call it records."""
@@ -160,12 +190,14 @@ def _log_call(log, cfg, messages, seconds, data=None, error=None):
         from datetime import datetime
         from db import get_db
         usage = (data or {}).get("usage") or {}
+        cached, reasoning = _token_details(usage)
         db = get_db()
-        db.execute("INSERT INTO ai_calls (at, feature, job_id, project_id, username, model, input_chars, prompt_tokens, completion_tokens, seconds, ok, error) "
-                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        db.execute("INSERT INTO ai_calls (at, feature, job_id, project_id, username, model, input_chars, prompt_tokens, completion_tokens, "
+                   "cached_tokens, reasoning_tokens, seconds, ok, error) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    (datetime.utcnow().replace(microsecond=0).isoformat(), log.get("feature"), log.get("job_id"), log.get("project_id"), log.get("user"),
                     (data or {}).get("model") or cfg["model"], sum(len(m["content"]) for m in messages), usage.get("prompt_tokens"),
-                    usage.get("completion_tokens"), seconds, 0 if error else 1, error))
+                    usage.get("completion_tokens"), cached, reasoning, seconds, 0 if error else 1, error))
         db.commit()
     except Exception:  # noqa: BLE001
         pass
@@ -177,6 +209,9 @@ def chat(cfg, messages, schema, max_tokens=800, temperature=0.3, log=None):
     recorded in ai_calls, with `log` naming the feature, job, project and person."""
     body = {"model": cfg["model"], "messages": messages, "temperature": temperature, "max_tokens": max_tokens, "stream": False,
             "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}}
+    effort = (cfg.get("reasoning_effort") or "").strip()
+    if effort:
+        body["reasoning_effort"] = effort
     started = time.monotonic()
     try:
         data = _request("POST", cfg, "/chat/completions", cfg.get("timeout") or 300, json=body)
@@ -185,7 +220,9 @@ def chat(cfg, messages, schema, max_tokens=800, temperature=0.3, log=None):
         raise
     seconds = round(time.monotonic() - started, 1)
     try:
-        content = data["choices"][0]["message"]["content"] or ""
+        choice = data["choices"][0]
+        finish = choice.get("finish_reason")
+        content = choice["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
         _log_call(log or {}, cfg, messages, seconds, data, "no message in the answer")
         raise AIError("The answer had no message: not an OpenAI-compatible reply", "invalid")
@@ -193,6 +230,10 @@ def chat(cfg, messages, schema, max_tokens=800, temperature=0.3, log=None):
     try:
         value = json.loads(content)
     except ValueError:
+        if finish == "length":
+            reason = f"The answer hit max_tokens ({max_tokens}); thinking tokens may have filled the reply budget"
+            _log_call(log or {}, cfg, messages, seconds, data, reason)
+            raise AIError(reason, "invalid")
         _log_call(log or {}, cfg, messages, seconds, data, "answer was not JSON")
         raise AIError(f"The answer was not JSON: {content[:120]!r}", "invalid")
     problems = schema_problems(schema, value)

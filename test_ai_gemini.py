@@ -1,0 +1,231 @@
+"""Tests for Wave 1 Gemini backend optimizations and Wave 2/3 AI features."""
+import io
+import os
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+import app as app_module
+import db as db_module
+from test_app import isolate_uploads, settle_seed_admin
+
+
+class GeminiClientOptTests(unittest.TestCase):
+    def test_find_model_handles_models_prefix_and_ollama_latest(self):
+        from services.ai.client import find_model
+        models = [
+            {"id": "models/gemini-flash-latest", "created": 1},
+            {"id": "P24-AI:latest", "created": 2},
+        ]
+        self.assertEqual(find_model(models, "gemini-flash-latest")["id"], "models/gemini-flash-latest")
+        self.assertEqual(find_model(models, "models/gemini-flash-latest")["id"], "models/gemini-flash-latest")
+        self.assertEqual(find_model(models, "P24-AI")["id"], "P24-AI:latest")
+        self.assertIsNone(find_model(models, "missing-model"))
+
+    def test_request_retries_429_and_503_with_retry_after(self):
+        from services.ai.client import AIError, _request
+        cfg = {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "allow_external": True, "key": "k"}
+        r429 = MagicMock(status_code=429, headers={"Retry-After": "1"}, text="rate limited")
+        r503 = MagicMock(status_code=503, headers={}, text="busy")
+        r200 = MagicMock(status_code=200, headers={}, json=lambda: {"ok": True})
+        sleeps = []
+        with patch("services.ai.client.requests.request", side_effect=[r429, r503, r200]) as req, \
+                patch("services.ai.client.time.sleep", side_effect=sleeps.append):
+            self.assertEqual(_request("POST", cfg, "/chat/completions", 10, json={}), {"ok": True})
+        self.assertEqual(req.call_count, 3)
+        self.assertEqual(sleeps, [1.0, 4.0])
+        for c in req.call_args_list:
+            self.assertFalse(c.kwargs["allow_redirects"])
+        # Exhausted 429 raises clean timeout AIError
+        with patch("services.ai.client.requests.request", return_value=r429), \
+                patch("services.ai.client.time.sleep"):
+            with self.assertRaises(AIError) as err:
+                _request("POST", cfg, "/chat/completions", 10, retries=1, json={})
+        self.assertEqual(err.exception.kind, "timeout")
+        self.assertIn("429", err.exception.reason)
+
+    def test_request_does_not_retry_400_or_401(self):
+        from services.ai.client import AIError, _request
+        cfg = {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "allow_external": True, "key": "k"}
+        for code in (400, 401):
+            resp = MagicMock(status_code=code, headers={}, text="bad")
+            with patch("services.ai.client.requests.request", return_value=resp) as req, \
+                    patch("services.ai.client.time.sleep") as slp:
+                with self.assertRaises(AIError):
+                    _request("POST", cfg, "/chat/completions", 10, json={})
+            self.assertEqual(req.call_count, 1)
+            slp.assert_not_called()
+
+    def test_chat_passes_reasoning_effort_only_when_set_and_handles_length(self):
+        from services.ai.client import AIError, chat
+        schema = {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
+        ok_reply = {"model": "models/gemini-flash-latest", "choices": [{"finish_reason": "stop", "message": {"content": '{"ok": true}'}}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 50,
+                              "prompt_tokens_details": {"cached_tokens": 40},
+                              "completion_tokens_details": {"reasoning_tokens": 30}}}
+        with patch("services.ai.client._request", return_value=ok_reply) as req:
+            out, meta = chat({"base_url": "http://127.0.0.1:9999/v1", "model": "m", "reasoning_effort": ""}, [{"role": "user", "content": "hi"}], schema)
+            self.assertTrue(out["ok"])
+            self.assertNotIn("reasoning_effort", req.call_args.kwargs["json"])
+            self.assertEqual(meta["usage"]["prompt_tokens_details"]["cached_tokens"], 40)
+        with patch("services.ai.client._request", return_value=ok_reply) as req:
+            chat({"base_url": "http://127.0.0.1:9999/v1", "model": "m", "reasoning_effort": "low"}, [{"role": "user", "content": "hi"}], schema)
+            self.assertEqual(req.call_args.kwargs["json"]["reasoning_effort"], "low")
+        trunc_reply = {"choices": [{"finish_reason": "length", "message": {"content": '{"ok":'}}]}
+        with patch("services.ai.client._request", return_value=trunc_reply):
+            with self.assertRaises(AIError) as err:
+                chat({"base_url": "http://127.0.0.1:9999/v1", "model": "m"}, [{"role": "user", "content": "hi"}], schema, max_tokens=256)
+        self.assertIn("max_tokens (256)", err.exception.reason)
+        self.assertIn("thinking tokens", err.exception.reason)
+
+
+class NewAIFeaturesTestCase(unittest.TestCase):
+    def setUp(self):
+        fd, db_module.DB_PATH = tempfile.mkstemp()
+        os.close(fd)
+        os.remove(db_module.DB_PATH)
+        isolate_uploads(self)
+        app_module.init_db()
+        settle_seed_admin()
+        self.app = app_module.app
+        self.client = self.app.test_client()
+        self.client.post("/login", data={"username": "admin", "password": "changeme"})
+
+    def tearDown(self):
+        os.unlink(db_module.DB_PATH)
+
+    def _create_project(self, name):
+        resp = self.client.post("/projects/new", data={
+            "po_document": (io.BytesIO(b"%PDF-1.4 fake PO bytes"), "po.pdf"),
+            "name": name, "client": "Acme",
+        })
+        self.assertIn(resp.status_code, (200, 302))
+        with self.app.app_context():
+            return db_module.get_db().execute("SELECT id FROM projects WHERE name = ? ORDER BY id DESC LIMIT 1", (name,)).fetchone()[0]
+
+    def test_token_details_logged_and_aggregated_in_api_settings_ai(self):
+        from services.ai.client import _log_call
+        data = {"model": "models/gemini-flash-latest", "usage": {
+            "prompt_tokens": 200, "completion_tokens": 90,
+            "prompt_tokens_details": {"cached_tokens": 80},
+            "completion_tokens_details": {"reasoning_tokens": 60},
+        }}
+        with self.app.app_context():
+            _log_call({"feature": "po_extract", "user": "admin"}, {"model": "m"}, [{"role": "user", "content": "hello"}], 1.2, data)
+        resp = self.client.get("/api/settings/ai")
+        self.assertEqual(resp.status_code, 200)
+        usage = resp.get_json()["usage"]
+        self.assertEqual(usage["tokens_in"], 200)
+        self.assertEqual(usage["tokens_out"], 90)
+        self.assertEqual(usage["tokens_cached"], 80)
+        self.assertEqual(usage["tokens_reasoning"], 60)
+
+    def test_po_extract_refine_and_endpoint_validation(self):
+        from services.ai import FEATURES
+        f = FEATURES["po_extract"]
+        inp = f.fixture()
+        raw = {"po_number": "PO-2026-4418", "po_date": "2026-10-01", "client": "Northwind Clinics",
+               "vendor_name": "Contoso", "product_name": "Defender for Endpoint",
+               "target_end_date": "not-a-date", "scope_summary": "Deploy 500 endpoints. Total AED 184,000.", "missing_notes": ""}
+        refined = f.refine(inp, raw)
+        self.assertEqual(refined["target_end_date"], "")
+        self.assertNotIn("184", refined["scope_summary"])
+        with patch("services.ai.complete", return_value=(refined, {"model": "m", "seconds": 0.5})) as mock_c, \
+                patch("services.doctext.extract_isolated", return_value=(inp["text"], None)):
+            resp = self.client.post(
+                "/api/ai/po-extract",
+                data={"po_document": (io.BytesIO(b"%PDF-1.4 fake"), "po.pdf")},
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["data"]["po_number"], "PO-2026-4418")
+        mock_c.assert_called_once()
+
+    def test_doc_review_check_preserves_pending_isolation_and_graders(self):
+        from services.ai import FEATURES
+        f = FEATURES["doc_review_check"]
+        inp = f.fixture()
+        out = f.refine(inp, {"summary": "This is a catering invoice.", "matches_category": False,
+                             "category_note": "Expected network diagram.", "missing_items": ["Diagram"],
+                             "flags": ["Wrong client"], "verdict": "looks_good"})
+        self.assertEqual(out["verdict"], "mismatch")
+        for g in f.graders:
+            self.assertIsNone(g(inp, out))
+        pid = self._create_project("Alpha")
+        proj_dir = os.path.join(db_module.UPLOAD_DIR, str(pid))
+        os.makedirs(proj_dir, exist_ok=True)
+        stored = "pending_test.txt"
+        with open(os.path.join(proj_dir, stored), "w", encoding="utf-8") as fh:
+            fh.write("TAX INVOICE #INV-1")
+        with self.app.app_context():
+            db = db_module.get_db()
+            cur = db.execute("INSERT INTO documents (project_id, category, filename, stored_name, uploaded_by, uploaded_at, review_status) "
+                             "VALUES (?, 'Design', 'diagram.txt', ?, 'Partner', '2026-10-01', 'pending')", (pid, stored))
+            doc_id = cur.lastrowid
+            db.commit()
+        with patch("services.ai.complete", return_value=(out, {"model": "m", "seconds": 0.4})):
+            resp = self.client.post(f"/api/projects/{pid}/documents/{doc_id}/ai-prereview", json={})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["review"]["verdict"], "mismatch")
+        with self.app.app_context():
+            cnt = db_module.get_db().execute("SELECT COUNT(*) FROM doc_text WHERE document_id = ?", (doc_id,)).fetchone()[0]
+        self.assertEqual(cnt, 0)
+
+    def test_rule_draft_refines_through_rules_clean(self):
+        from services.ai import FEATURES
+        f = FEATURES["rule_draft"]
+        inp = f.fixture()
+        raw = {"name": "Notify PM on Outsourced Deployment", "event": "stage_entered",
+               "event_config_category": "", "event_config_field_id": 0, "event_config_value": "",
+               "conditions": [{"kind": "stage", "value": "Deployment", "field_id": 0},
+                              {"kind": "delivery_mode", "value": "Outsourced", "field_id": 0}],
+               "actions": [{"kind": "notify", "roles": ["Project manager"], "user_ids": [], "email": True,
+                            "message": "Heads up", "template_task_id": 0, "raid_kind": "", "title": "",
+                            "impact": "", "field_id": 0, "value": ""}],
+               "notes": "Uses Outsourced delivery mode."}
+        with self.app.app_context():
+            out = f.refine(inp, raw)
+        self.assertTrue(out["valid"])
+        for g in f.graders:
+            self.assertIsNone(g(inp, out))
+        with patch("services.ai.complete", return_value=(out, {"model": "m", "seconds": 0.4})):
+            resp = self.client.post("/api/settings/rules/ai-draft", json={"description": inp["description"]})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()["draft"]["valid"])
+
+    def test_ask_portfolio_strips_unverified_citations_and_blocks_external(self):
+        from services.ai import FEATURES
+        f = FEATURES["ask_portfolio"]
+        inp = f.fixture()
+        refined = f.refine(inp, {"answer": "Firewall refresh [1] is off track with a blocker; ghost [99].", "sources": [1, 99], "found": True})
+        self.assertNotIn("[99]", refined["answer"])
+        self.assertEqual([s["n"] for s in refined["sources"]], [1])
+        for g in f.graders:
+            self.assertIsNone(g(inp, refined))
+
+    def test_handover_brief_endpoint_and_graders(self):
+        from services.ai import FEATURES
+        f = FEATURES["handover_brief"]
+        inp = f.fixture()
+        out = f.refine(inp, {
+            "headline": "Design stage awaiting customer approval before moving to Deployment.",
+            "current_state": "Two tasks remain open in Design and schedule is 3 days late.",
+            "open_risks": ["Waiting for customer design approval"],
+            "waiting_on": ["Customer design sign-off"],
+            "immediate_actions": ["Confirm approval status with Ann", "Close open Design tasks"],
+            "gate_note": "Overriding moves past Design without customer approval.",
+        })
+        for g in f.graders:
+            self.assertIsNone(g(inp, out))
+        pid = self._create_project("Beta")
+        with patch("services.ai.complete", return_value=(out, {"model": "m", "seconds": 0.3})):
+            resp = self.client.post(f"/api/projects/{pid}/ai/handover-brief", json={"purpose": "handover"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("headline", resp.get_json()["brief"])
+
+    def test_capabilities_endpoint_returns_booleans(self):
+        resp = self.client.get("/api/ai/capabilities")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        for k in ("po_extract", "doc_review_check", "rule_draft", "ask_portfolio", "handover_brief"):
+            self.assertIsInstance(body[k], bool)

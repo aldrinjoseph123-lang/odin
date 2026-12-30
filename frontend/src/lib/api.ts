@@ -666,7 +666,7 @@ export type AIFeatureView = {
 export type AIView = {
   status: { state: AIState; since?: string; checked_at?: string; misses?: number; fingerprint?: string; model?: string; error?: string | null; seconds?: number | null; stale?: boolean }
   has_key: boolean; scheduler_alive: boolean
-  usage: { calls: number; failed: number | null; avg_s: number | null; max_s: number | null; tokens_in: number | null; tokens_out: number | null }
+  usage: { calls: number; failed: number | null; avg_s: number | null; max_s: number | null; tokens_in: number | null; tokens_out: number | null; tokens_cached?: number | null; tokens_reasoning?: number | null }
   features: AIFeatureView[]
   jobs: { id: number; status: "queued" | "running" | "done" | "failed"; requested_by: string | null; created_at: string; started_at: string | null; finished_at: string | null
     result: { ok: boolean; reason?: string; model?: string; seconds?: number; features?: Record<string, string> } | null; error: string | null; payload: { reason?: string } | null }[]
@@ -885,3 +885,43 @@ export type TemplateTask = { id: number; stage_id: number; title: string; role: 
 export type TemplateTaskInput = { key: string; stage_id: number; title: string; role: string | null; offset_days: number; waits_on: string | null; estimate_hours: number | null }
 export const templateTasks = (templateId: number) => getJson<{ tasks: TemplateTask[]; roles: string[] }>(`/api/settings/templates/${templateId}/tasks`)
 export const saveTemplateTasks = (templateId: number, tasks: TemplateTaskInput[]) => send<{ tasks: TemplateTask[]; roles: string[] }>(`/api/settings/templates/${templateId}/tasks`, "PUT", { tasks })
+
+// ---- Wave 2 & 3 on-demand AI helpers (routes/ai.py) ----
+export type AICapabilities = {
+  po_extract: boolean; doc_review_check: boolean; rule_draft: boolean; ask_portfolio: boolean; handover_brief: boolean
+}
+export const aiCapabilities = () => getJson<AICapabilities>("/api/ai/capabilities")
+
+export type POExtract = {
+  po_number: string; po_date: string; client: string; vendor_name: string; product_name: string
+  target_end_date: string; scope_summary: string; missing_notes: string
+}
+export async function extractPO(file: File): Promise<{ ok: true; data: POExtract; model: string; seconds: number }> {
+  const fd = new FormData()
+  fd.append("po_document", file)
+  return postForm("/api/ai/po-extract", fd) as unknown as Promise<{ ok: true; data: POExtract; model: string; seconds: number }>
+}
+
+export type DocPreReview = {
+  summary: string; matches_category: boolean; category_note: string
+  missing_items: string[]; flags: string[]; verdict: "looks_good" | "check_closely" | "mismatch"
+}
+export const preReviewDoc = (projectId: number, docId: number) =>
+  post<{ ok: true; review: DocPreReview; model: string; seconds: number }>(`/api/projects/${projectId}/documents/${docId}/ai-prereview`, {})
+
+export type AIRuleDraft = {
+  rule: RuleDraft; notes: string; valid: boolean; error: string | null
+}
+export const draftRuleWithAI = (description: string) =>
+  post<{ ok: true; draft: AIRuleDraft; model: string; seconds: number }>("/api/settings/rules/ai-draft", { description })
+
+export type PortfolioAskSource = { n: number; id: number; name: string; client: string; rag: string; stage: string; href: string }
+export type PortfolioAskResult = { question: string; answer: string; found: boolean; sources: PortfolioAskSource[] }
+export const askPortfolio = (question: string) =>
+  post<{ ok: true; result: PortfolioAskResult; model: string; seconds: number }>("/api/ai/ask-portfolio", { question })
+
+export type HandoverBrief = {
+  headline: string; current_state: string; open_risks: string[]; waiting_on: string[]; immediate_actions: string[]; gate_note: string
+}
+export const fetchHandoverBrief = (projectId: number, body: { purpose: "handover" | "gate_override"; target_stage?: string; gate_reasons?: string[] }) =>
+  post<{ ok: true; brief: HandoverBrief; model: string; seconds: number }>(`/api/projects/${projectId}/ai/handover-brief`, body)

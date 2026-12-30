@@ -139,8 +139,9 @@ def validate_feature(db, feature, cfg, fp, run_id=None):
     return state
 
 
-def validate_all(db, run_id=None):
+def validate_all(db, run_id=None, pace_s=None):
     """Connect, one structured answer, then every feature. Returns a summary."""
+    import time
     cfg = config(db)
     st = heartbeat(db)
     if st.get("state") != "up":
@@ -151,7 +152,7 @@ def validate_all(db, run_id=None):
     try:
         from services.ai import system_prompt
         out, meta = chat(cfg, [{"role": "system", "content": system_prompt("_smoke.v1.txt")},
-                               {"role": "user", "content": "7"}], SMOKE_SCHEMA, max_tokens=40, temperature=0, log={"feature": "_smoke", "job_id": run_id})
+                               {"role": "user", "content": "7"}], SMOKE_SCHEMA, max_tokens=256, temperature=0, log={"feature": "_smoke", "job_id": run_id})
         ok = out.get("echo") == 7
         _record(db, run_id, "smoke", "passed" if ok else "failed", seconds=meta["seconds"], output=out, model=meta["model"], fp=fp,
                 detail=None if ok else "answered in the right form but with the wrong content")
@@ -159,8 +160,11 @@ def validate_all(db, run_id=None):
     except AIError as exc:
         _record(db, run_id, "smoke", "failed", detail=exc.reason, model=cfg["model"], fp=fp)
         return {"ok": False, "reason": exc.reason}
+    delay = (1.5 if cfg.get("allow_external") else 0.0) if pace_s is None else float(pace_s)
     results = {}
-    for f in FEATURES.values():
+    for i, f in enumerate(FEATURES.values()):
+        if i and delay > 0:
+            time.sleep(delay)
         if run_id:
             db.execute("UPDATE ai_jobs SET heartbeat_at = ? WHERE id = ? AND status IN ('running', 'cancelling')", (_now(), run_id))
             db.commit()

@@ -7,7 +7,9 @@ import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field } from "@/components/ui/field"
-import { ApiError, postForm, projectForm, type ProjectFormData, type User } from "@/lib/api"
+import { ApiError, extractPO, postForm, projectForm, type POExtract, type ProjectFormData, type User } from "@/lib/api"
+import { useAICaps } from "@/lib/useAICaps"
+import { Sparkles } from "lucide-react"
 import { useUnsavedGuard } from "@/lib/useUnsavedGuard"
 import { PageSkeleton, LoadError } from "@/components/PageSkeleton"
 import { fieldInput, productsFor } from "@/lib/format"
@@ -22,6 +24,7 @@ export default function ProjectForm(_props: { user: User }) {
   const editId = Number(useParams().id) || null
   const [params] = useSearchParams()
   const query = editId ? `edit=${editId}` : params.get("from") ? `from=${params.get("from")}` : ""
+  const caps = useAICaps()
   const [d, setD] = useState<ProjectFormData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -32,6 +35,10 @@ export default function ProjectForm(_props: { user: User }) {
   const [approval, setApproval] = useState(false)
   const [vals, setVals] = useState<Record<string, string>>({})   // custom fields, by id
   const [poFile, setPoFile] = useState(false)
+  const [poBlob, setPoBlob] = useState<File | null>(null)
+  const [poBusy, setPoBusy] = useState(false)
+  const [poErr, setPoErr] = useState<string | null>(null)
+  const [poData, setPoData] = useState<POExtract | null>(null)
   const [initial, setInitial] = useState("")
   const [saved, setSaved] = useState(false)
   const snap = JSON.stringify({ f, approval, team, vals, poFile })   // everything the user can change, not just the text fields
@@ -219,8 +226,53 @@ export default function ProjectForm(_props: { user: User }) {
           <Field label="PO number"><Input value={f.po_number} onChange={set("po_number")} maxLength={100} aria-label="PO number" className="h-8 text-[13px]" /></Field>
           {!editing && (
             <Field label="Client PO document *" hint="required — no rollout without the PO on file">
-              <Input type="file" name="po_document" required aria-label="Client PO document" className="h-auto py-1" onChange={(e) => setPoFile(Boolean(e.target.files?.length))} />
+              <Input type="file" name="po_document" required aria-label="Client PO document" className="h-auto py-1"
+                onChange={(e) => { const file = e.target.files?.[0] ?? null; setPoFile(Boolean(file)); setPoBlob(file); setPoData(null); setPoErr(null) }} />
             </Field>
+          )}
+          {!editing && caps.po_extract && poBlob && (
+            <div className="grid gap-2">
+              <Button type="button" size="sm" variant="outline" loading={poBusy} className="w-fit"
+                onClick={async () => {
+                  setPoBusy(true); setPoErr(null)
+                  try { setPoData((await extractPO(poBlob)).data) }
+                  catch (err) { setPoErr(err instanceof ApiError ? err.message : "Could not read PO") }
+                  finally { setPoBusy(false) }
+                }}>
+                <Sparkles className="h-3.5 w-3.5" aria-hidden /> Extract details from PO
+              </Button>
+              {poErr && <Notice bad>{poErr}</Notice>}
+              {poData && (
+                <div className="rounded-lg border border-border bg-muted/40 p-2.5 text-[12px]">
+                  <p className="font-medium">Found in PO (review before applying)</p>
+                  <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-muted-foreground">
+                    {poData.po_number && <><dt>PO number</dt><dd className="text-foreground">{poData.po_number}</dd></>}
+                    {poData.po_date && <><dt>PO date</dt><dd className="text-foreground">{poData.po_date}</dd></>}
+                    {poData.client && <><dt>Client</dt><dd className="text-foreground">{poData.client}</dd></>}
+                    {poData.vendor_name && <><dt>Vendor</dt><dd className="text-foreground">{poData.vendor_name}</dd></>}
+                    {poData.product_name && <><dt>Product</dt><dd className="text-foreground">{poData.product_name}</dd></>}
+                    {poData.target_end_date && <><dt>Target end</dt><dd className="text-foreground">{poData.target_end_date}</dd></>}
+                  </dl>
+                  {poData.scope_summary && <p className="mt-1 text-muted-foreground">{poData.scope_summary}</p>}
+                  {poData.missing_notes && <p className="mt-1 text-warn">{poData.missing_notes}</p>}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => {
+                      const next = { ...f }
+                      const pick = (k: string, v: string) => { if (v && !next[k]) next[k] = v }
+                      pick("po_number", poData.po_number)
+                      pick("po_date", poData.po_date)
+                      pick("start_date", poData.po_date)
+                      pick("client", poData.client)
+                      pick("target_end_date", poData.target_end_date)
+                      if (poData.vendor_name && d.vendors.includes(poData.vendor_name)) pick("vendor_name", poData.vendor_name)
+                      if (poData.product_name && d.products.some((p) => p.name === poData.product_name)) pick("product_name", poData.product_name)
+                      setF(next)
+                    }}>Apply to empty fields</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setPoData(null)}>Dismiss</Button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </section>
 
