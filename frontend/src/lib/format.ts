@@ -215,6 +215,12 @@ export function monthTicks(t0: number, t1: number, max = 8): { t: number; label:
   return out.filter((_, i) => i % step === 0)
 }
 
+// Horizontal alignment for an absolutely positioned axis label at fraction f (0..1):
+// keeps labels near the left or right edge inside the axis instead of clipping.
+export function tickAlign(frac: number): string {
+  return frac < 0.08 ? "translate-x-0" : frac > 0.92 ? "-translate-x-full" : "-translate-x-1/2"
+}
+
 // "+2", "−1" or "no change" against an older count; "" when there is no history.
 export function deltaText(now: number, before: number | null | undefined): string {
   if (before == null) return ""

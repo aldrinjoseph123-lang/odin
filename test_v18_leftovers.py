@@ -62,3 +62,41 @@ class LeftoversTestCase(FixBase):
         self.assertEqual(_opening_month(date(2026, 10, 3), t1), date(2026, 10, 3))   # the 1st of next month is 28 d in
         self.assertIsNone(_opening_month(date(2026, 10, 30), t1 + timedelta(days=0)))   # Nov 1 is 2 d in: that tick names it
         self.assertIsNone(_opening_month(date(2026, 10, 1), t1))                        # starts on the 1st
+
+    def test_pdf_timeline_labels_do_not_collide(self):
+        from services.report_pdf import _gantt, _roadmap, LEFT, RIGHT
+        class FakeCanvas:
+            H = 842
+            def __init__(self): self.texts = []
+            def text(self, x, y, s, *a): self.texts.append((x, y, s))
+            def line(self, *a, **k): pass
+            def rect(self, *a, **k): pass
+            def fit(self, s, *a): return s
+            def width(self, s, size=8, bold=False): return len(s) * size * 0.5
+        class FakeDoc:
+            accent = (0, 0, 0); accent_soft = (200, 200, 200); y = 100
+            def __init__(self): self.c = FakeCanvas()
+            def room(self, h): pass
+            def _new_page(self): self.y = 40
+        doc = FakeDoc()
+        stages = [{"name": "Build", "status": "current", "plan_start": "2026-01-01", "plan_end": "2027-06-01",
+                   "base_start": None, "base_end": None, "actual_start": "2026-01-01", "actual_end": None,
+                   "forecast_start": "2026-12-30", "forecast_end": "2027-06-01"}]
+        _gantt(doc, stages, "2026-12-30", "2026-12-31")
+        today_t = [t for t in doc.c.texts if t[2] == "today"][0]
+        target_t = [t for t in doc.c.texts if t[2] == "target"][0]
+        self.assertGreater(target_t[1], today_t[1])
+        months = [t for t in doc.c.texts if "'" in t[2]]
+        for a, b in zip(months, months[1:]):
+            self.assertGreaterEqual(b[0] - a[0], 32)
+        doc2 = FakeDoc()
+        rows = [{"name": "Alpha", "rag": "red", "start": "2026-01-01", "forecast": "2028-01-01",
+                 "baseline": None, "target_end_date": "2026-12-31"}]
+        _roadmap(doc2, rows, "2028-01-01")
+        today2 = [t for t in doc2.c.texts if t[2] == "today"][0]
+        self.assertGreaterEqual(today2[0], LEFT)
+        self.assertLessEqual(today2[0], RIGHT - 22)
+        months2 = [t for t in doc2.c.texts if "'" in t[2]]
+        for a, b in zip(months2, months2[1:]):
+            self.assertGreaterEqual(b[0] - a[0], 32)
+

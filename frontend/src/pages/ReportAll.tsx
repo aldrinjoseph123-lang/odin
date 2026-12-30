@@ -15,7 +15,8 @@ import { HEALTH } from "@/lib/state"
 import { reportAll, type PortfolioRow, type Rag, type ReportAllData, type User } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { TemplatePicker } from "@/components/TemplatePicker"
-import { dayOf, fmtDate, fmtWhen, forecastTone, monthTicks } from "@/lib/format"
+import { dayOf, fmtDate, fmtWhen, forecastTone, monthTicks, tickAlign } from "@/lib/format"
+import { useWidth } from "@/lib/useMeasure"
 
 // The portfolio report: every open rollout's health, when each lands against
 // its target and baseline, what is blocking, and a way into each rollout's own
@@ -30,14 +31,18 @@ const days = (n: number | null | undefined, late = "late", early = "early") => (
 function Roadmap({ rows, today, external = false }: { rows: PortfolioRow[]; today: string; external?: boolean }) {
   const all = rows.flatMap((r) => [r.start, r.forecast, r.baseline ?? null, r.target_end_date]).concat(today).filter((x): x is string => !!x).map(dayOf)
   const t0 = Math.min(...all) - 5 * 864e5, t1 = Math.max(...all) + 5 * 864e5
-  const pct = (iso: string) => ((dayOf(iso) - t0) / (t1 - t0)) * 100
+  const spanMs = Math.max(1, t1 - t0)
+  const frac = (t: number) => Math.max(0, Math.min(1, (t - t0) / spanMs))
+  const pct = (iso: string) => frac(dayOf(iso)) * 100
   const span = (a: string, b: string) => ({ left: `${pct(a)}%`, width: `max(3px, ${Math.max(0, pct(b) - pct(a))}%)` })
+  const [width, measure] = useWidth<HTMLDivElement>()
+  const months = monthTicks(t0, t1, width ? Math.max(2, Math.floor(width / 72)) : 8)
   return (
     <div className="overflow-x-clip text-[12px]">
       <div className="grid grid-cols-[minmax(160px,300px)_minmax(0,1fr)] gap-x-3">
         <span />
-        <div className="relative h-5 text-[11px] text-muted-foreground">
-          {monthTicks(t0, t1, 8).map((m) => <span key={m.t} className="absolute top-0 -translate-x-1/2" style={{ left: `${((m.t - t0) / (t1 - t0)) * 100}%` }}>{m.label}</span>)}
+        <div ref={measure} className="relative h-5 text-[11px] leading-none text-muted-foreground">
+          {months.map((m) => <span key={m.t} className={cn("absolute top-0 whitespace-nowrap", tickAlign(frac(m.t)))} style={{ left: `${frac(m.t) * 100}%` }}>{m.label}</span>)}
         </div>
         {rows.map((r) => {
           const end = r.forecast ?? today

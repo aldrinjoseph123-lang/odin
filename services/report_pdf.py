@@ -156,14 +156,18 @@ def _gantt(doc, stages, today, target, customer=False):
     track_x, track_w = LEFT + label_w, WIDTH - label_w
     x = lambda d: track_x + track_w * ((d - t0).days / max(1, (t1 - t0).days)) if d else track_x   # noqa: E731   (an unreadable date sits at the left edge)
     doc.room(22 + row_h * min(len(stages), 6))
-    # month ticks, the opening month named at the left edge
+    # month ticks, the opening month named at the left edge without colliding with the next tick
+    last_mx = -999.0
     if _opening_month(t0, t1):
         c.text(x(t0) + 2, doc.y, t0.strftime("%b '%y"), 7, False, MUTED)
+        last_mx = x(t0) + 2
     m = date(t0.year, t0.month, 1)
     while m <= t1:
-        if m >= t0:
+        mx = x(m) + 2
+        if m >= t0 and mx < RIGHT - 24 and mx - last_mx >= 32:
             c.line(x(m), doc.y + 10, x(m), doc.y + 12 + row_h * len(stages), FAINT, 0.6)
-            c.text(x(m) + 2, doc.y, m.strftime("%b '%y"), 7, False, MUTED)
+            c.text(mx, doc.y, m.strftime("%b '%y"), 7, False, MUTED)
+            last_mx = mx
         m = date(m.year + (m.month == 12), m.month % 12 + 1, 1)
     top = doc.y + 12
     for i, s in enumerate(stages):
@@ -184,12 +188,16 @@ def _gantt(doc, stages, today, target, customer=False):
             f0 = iso_date(today) if s["status"] == "current" else iso_date(s["forecast_start"])
             c.rect(x(f0), mid - 2.5, max(2, x(iso_date(s["forecast_end"])) - x(f0)), 5, fill=doc.accent_soft)
     bottom = top + len(stages) * row_h
-    c.line(x(iso_date(today)), top - 2, x(iso_date(today)), bottom, doc.accent, 1.1)
-    c.text(x(iso_date(today)) - 9, bottom + 2, "today", 7, True, doc.accent)
+    today_x = x(iso_date(today))
+    c.line(today_x, top - 2, today_x, bottom, doc.accent, 1.1)
+    c.text(max(track_x, min(RIGHT - 22, today_x - 9)), bottom + 2, "today", 7, True, doc.accent)
+    close_labels = False
     if target:
-        c.line(x(iso_date(target)), top - 2, x(iso_date(target)), bottom, BAD_LINE, 0.9, dash=(3, 2))
-        c.text(x(iso_date(target)) - 10, bottom + 2, "target", 7, False, BAD_LINE)
-    doc.y = bottom + 14
+        target_x = x(iso_date(target))
+        c.line(target_x, top - 2, target_x, bottom, BAD_LINE, 0.9, dash=(3, 2))
+        close_labels = abs(target_x - today_x) < 28
+        c.text(max(track_x, min(RIGHT - 24, target_x - 10)), bottom + (10 if close_labels else 2), "target", 7, False, BAD_LINE)
+    doc.y = bottom + (22 if close_labels else 14)
     # legend
     lx = LEFT
     for kind, label in (("plan", "Plan"), ("actual", "Actual"), ("forecast", "Forecast"), ("base", "Baseline"), ("late", "Running late")):
@@ -406,12 +414,16 @@ def _roadmap(doc, rows, today):
     x = lambda d: track_x + track_w * ((d - t0).days / max(1, (t1 - t0).days)) if d else track_x   # noqa: E731
 
     def ticks():
+        last_mx = -999.0
         if _opening_month(t0, t1):
             c.text(x(t0) + 2, doc.y, t0.strftime("%b '%y"), 7, False, MUTED)
+            last_mx = x(t0) + 2
         m = date(t0.year, t0.month, 1)
         while m <= t1:
-            if m >= t0 and x(m) < RIGHT - 20:
-                c.text(x(m) + 2, doc.y, m.strftime("%b '%y"), 7, False, MUTED)
+            mx = x(m) + 2
+            if m >= t0 and mx < RIGHT - 24 and mx - last_mx >= 32:
+                c.text(mx, doc.y, m.strftime("%b '%y"), 7, False, MUTED)
+                last_mx = mx
             m = date(m.year + (m.month == 12), m.month % 12 + 1, 1)
         doc.y += 12
     doc.room(40)
@@ -441,7 +453,7 @@ def _roadmap(doc, rows, today):
         doc.y += row_h
     tx = x(iso_date(today))
     c.line(tx, top, tx, doc.y, doc.accent, 0.9)
-    c.text(tx - 9, doc.y + 2, "today", 7, True, doc.accent)
+    c.text(max(track_x, min(RIGHT - 22, tx - 9)), doc.y + 2, "today", 7, True, doc.accent)
     doc.y += 14
     lx = LEFT
     for label, draw in (("Done so far", lambda: c.rect(lx, doc.y + 1.5, 14, 5, fill=(86, 88, 94))),

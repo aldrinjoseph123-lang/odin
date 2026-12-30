@@ -30,7 +30,7 @@ import { DatePicker } from "@/components/DatePicker"
 import { STATE } from "@/lib/state"
 import { flowChips, flowFilterParams, matchFlow, needsAttention, noFlowFilter, parseFlowFilter, type FlowFilter, type Reading } from "@/lib/flowFilter"
 import { StateChip } from "@/components/StateChip"
-import { days, fitStages, fmtDate, gateText, groupRows, holdsGate, parseStamp, signoffText, stateText, lateBy, nextUp, stageColumns, timelineSummary, type FlowGroupBy } from "@/lib/format"
+import { days, fitStages, fmtDate, gateText, groupRows, holdsGate, parseStamp, signoffText, stateText, lateBy, nextUp, stageColumns, tickAlign, timelineSummary, type FlowGroupBy } from "@/lib/format"
 import { Stepper } from "@/components/Stepper"
 import { PendingIntake } from "@/components/PendingIntake"
 import { PageSkeleton, LoadError } from "@/components/PageSkeleton"
@@ -477,6 +477,8 @@ const NODE = 148   // px per flowchart column before stages fold
 // start to the target (or to today when there is none), each visited stage a
 // segment, today an ink line, and a legend for the colours.
 function TimeStrip({ d }: { d: FlowDetail }) {
+  const [width, measure] = useWidth<HTMLDivElement>()
+  const pxW = width || 520
   const start = new Date(`${d.start_date}T00:00:00`).getTime()
   const today = new Date(`${d.today}T00:00:00`).getTime()
   const end = d.target_end_date ? new Date(`${d.target_end_date}T00:00:00`).getTime() : today
@@ -486,12 +488,25 @@ function TimeStrip({ d }: { d: FlowDetail }) {
   const t0 = Math.min(end, firstEntry)
   const t1 = Math.max(today, end)
   const drawn = t1 - t0 >= 2 * 864e5   // under two days there is nothing to see but a dot
-  const span = t1 - t0
+  const span = Math.max(1, t1 - t0)
   const frac = (t: number) => Math.min(1, Math.max(0, (t - t0) / span))
   const pct = (t: number) => `${frac(t) * 100}%`
-  const ticks = [{ t: start, l: fmtDate(d.start_date) }, { t: today, l: "today" }, ...(d.target_end_date ? [{ t: end, l: `target ${fmtDate(d.target_end_date)}` }] : [])]
+  const rawTicks = [{ t: start, l: fmtDate(d.start_date) }, { t: today, l: "today" }, ...(d.target_end_date ? [{ t: end, l: `target ${fmtDate(d.target_end_date)}` }] : [])]
     .sort((a, b) => a.t - b.t)
-    .map((tk, i, all) => ({ ...tk, row: i > 0 && frac(tk.t) - frac(all[i - 1].t) < 0.12 ? 1 : 0 }))
+  const ticks: { t: number; l: string; align: string; row: number; left: number; right: number }[] = []
+  for (const tk of rawTicks) {
+    const f = frac(tk.t)
+    const align = tickAlign(f)
+    const w = tk.l.length * 6.5 + 8
+    const anchor = f * pxW
+    const left = align === "translate-x-0" ? anchor : align === "-translate-x-full" ? anchor - w : anchor - w / 2
+    const right = left + w
+    let row = 0
+    while (ticks.some((p) => p.row === row && left < p.right && right > p.left)) row++
+    ticks.push({ ...tk, align, row, left, right })
+  }
+  const rowsUsed = Math.max(1, ...ticks.map((tk) => tk.row + 1))
+  const trackTop = rowsUsed * 16 + 4
   const visited = d.stages.filter((s) => s.entered_at)
   const late = d.state === "over_sla" || d.state === "overdue"
   const lateBar = d.state === "overdue" ? "bg-bad-line" : "bg-warn-line"   // overdue is red here as everywhere else
@@ -508,27 +523,27 @@ function TimeStrip({ d }: { d: FlowDetail }) {
         )}
       </div>
       {drawn && (
-        <div className="relative mt-1 h-[52px]">
+        <div ref={measure} className="relative mt-1" style={{ height: trackTop + 20 }}>
           {ticks.map((tk) => (
-            <span key={tk.l} className={cn("absolute whitespace-nowrap text-[11px]", tk.row ? "top-4" : "top-0", tk.l === "today" ? "font-semibold text-foreground" : "text-muted-foreground")}
-              style={{ left: pct(tk.t), transform: frac(tk.t) > 0.85 ? "translateX(-100%)" : frac(tk.t) < 0.1 ? "none" : "translateX(-50%)" }}>{tk.l}</span>
+            <span key={tk.l} className={cn("absolute whitespace-nowrap text-[11px] leading-none", tk.align, tk.l === "today" ? "font-semibold text-foreground" : "text-muted-foreground")}
+              style={{ left: pct(tk.t), top: tk.row * 16 }}>{tk.l}</span>
           ))}
-          <span className="absolute top-9 h-1.5 rounded-full bg-foreground/10" style={{ left: pct(t0), width: `calc(${pct(t1)} - ${pct(t0)})` }} aria-hidden />
+          <span className="absolute h-1.5 rounded-full bg-foreground/10" style={{ top: trackTop, left: pct(t0), width: `calc(${pct(t1)} - ${pct(t0)})` }} aria-hidden />
           {visited.map((s, i) => {
             const from = parseStamp(s.entered_at!).getTime()
             const to = i + 1 < visited.length ? parseStamp(visited[i + 1].entered_at!).getTime() : today
             return (
               <Tooltip key={s.name}>
-                <TooltipTrigger render={<span />} className={cn("absolute top-9 h-1.5 rounded-full", s.status === "current" && late ? lateBar : s.status === "done" ? "bg-ok-line" : "bg-foreground")}
-                  style={{ left: pct(from), width: `max(6px, calc(${pct(to)} - ${pct(from)}))` }} />
+                <TooltipTrigger render={<span />} className={cn("absolute h-1.5 rounded-full", s.status === "current" && late ? lateBar : s.status === "done" ? "bg-ok-line" : "bg-foreground")}
+                  style={{ top: trackTop, left: pct(from), width: `max(6px, calc(${pct(to)} - ${pct(from)}))` }} />
                 <TooltipContent>{s.name} · {days(s.days)}</TooltipContent>
               </Tooltip>
             )
           })}
-          {d.target_end_date && <span className={cn("absolute top-7 h-6 border-l-[1.5px] border-dashed", end < today ? "border-bad-line" : "border-nav-fg")} style={{ left: pct(end) }} aria-hidden />}
-          {d.target_end_date && end < today && <span className="absolute top-9 h-1.5" aria-hidden
-            style={{ left: pct(end), width: `calc(${pct(today)} - ${pct(end)})`, background: "repeating-linear-gradient(135deg, var(--bad-line) 0 3px, transparent 3px 6px)" }} />}
-          <span className="absolute top-7 h-6 w-[1.5px] bg-foreground" style={{ left: pct(today) }} aria-hidden />
+          {d.target_end_date && <span className={cn("absolute h-6 border-l-[1.5px] border-dashed", end < today ? "border-bad-line" : "border-nav-fg")} style={{ top: trackTop - 8, left: pct(end) }} aria-hidden />}
+          {d.target_end_date && end < today && <span className="absolute h-1.5" aria-hidden
+            style={{ top: trackTop, left: pct(end), width: `calc(${pct(today)} - ${pct(end)})`, background: "repeating-linear-gradient(135deg, var(--bad-line) 0 3px, transparent 3px 6px)" }} />}
+          <span className="absolute h-6 w-[1.5px] bg-foreground" style={{ top: trackTop - 8, left: pct(today) }} aria-hidden />
         </div>
       )}
     </section>

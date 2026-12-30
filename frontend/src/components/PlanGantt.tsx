@@ -3,7 +3,7 @@ import type { PlanStage, Rag } from "@/lib/api"
 import { HEALTH } from "@/lib/state"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { dayOf, fmtDate, monthTicks } from "@/lib/format"
+import { dayOf, fmtDate, monthTicks, tickAlign } from "@/lib/format"
 import { useWidth } from "@/lib/useMeasure"
 
 // Plan against reality, one row per stage: the baseline as a thin grey line
@@ -17,13 +17,16 @@ export function PlanGantt({ stages, today, target, compact = false }: { stages: 
   const all = stages.flatMap((s) => [s.plan_start, s.plan_end, s.base_start, s.base_end, s.actual_start, s.actual_end, s.forecast_start, s.forecast_end])
     .concat([today, target ?? null]).filter((x): x is string => !!x).map(dayOf)
   const t0 = Math.min(...all) - 3 * 864e5, t1 = Math.max(...all) + 3 * 864e5
-  const at = (t: number) => `${((t - t0) / (t1 - t0)) * 100}%`
+  const spanMs = Math.max(1, t1 - t0)
+  const frac = (t: number) => Math.max(0, Math.min(1, (t - t0) / spanMs))
+  const at = (t: number) => `${frac(t) * 100}%`
   const pct = (iso: string) => at(dayOf(iso))
   const span = (a: string, b: string) => ({ left: pct(a), width: `max(3px, calc(${pct(b)} - ${pct(a)}))` })
   const [width, measure] = useWidth<HTMLDivElement>()
-  const months = monthTicks(t0, t1, width ? Math.max(2, Math.floor(width / 70)) : 8)
-  // the month the chart opens in is named too, at the left edge, when the first tick leaves room (review P2-50)
-  const opening = !months.length || (months[0].t - t0) / (t1 - t0) > 0.12
+  const pxW = width || 600
+  const months = monthTicks(t0, t1, width ? Math.max(2, Math.floor(width / 72)) : 8)
+  // the month the chart opens in is named too, at the left edge, when the first tick leaves pixel room (review P2-50)
+  const opening = !months.length || frac(months[0].t) * pxW > 64
     ? new Date(t0).toLocaleDateString([], { month: "short", timeZone: "UTC", ...(new Date(t0).getUTCMonth() === 0 ? { year: "numeric" } : {}) }) : null
   // a light line at each Monday (Odin's weeks start on Monday), numbered when there is room
   const weeks = mondays(t0, t1)
@@ -41,10 +44,12 @@ export function PlanGantt({ stages, today, target, compact = false }: { stages: 
       <div className="grid grid-cols-[minmax(120px,200px)_minmax(0,1fr)] gap-x-4">
         <span />
         {/* the time axis: months, then each week's Monday; today and the target named */}
-        <div ref={measure} className={cn("relative text-[11px] text-muted-foreground", weekLabels ? "h-10" : "h-6")}>
-          {opening && <span className="absolute left-0 top-0 font-medium text-foreground">{opening}</span>}
-          {months.map((m) => <span key={m.t} className="absolute top-0 -translate-x-1/2 font-medium text-foreground" style={{ left: at(m.t) }}>{m.label}</span>)}
-          {weekLabels && weeks.map((w) => <span key={w} className="absolute top-5 -translate-x-1/2 tabular-nums" style={{ left: at(w) }}>{new Date(w).getUTCDate()}</span>)}
+        <div ref={measure} className={cn("relative text-[11px] leading-none text-muted-foreground", weekLabels ? "h-10" : "h-6")}>
+          {opening && <span className="absolute left-0 top-0 whitespace-nowrap font-medium text-foreground">{opening}</span>}
+          {months.map((m) => <span key={m.t} className={cn("absolute top-0 whitespace-nowrap font-medium text-foreground", tickAlign(frac(m.t)))} style={{ left: at(m.t) }}>{m.label}</span>)}
+          {weekLabels && weeks.filter((w) => frac(w) * pxW > 12 && (1 - frac(w)) * pxW > 12).map((w) => (
+            <span key={w} className="absolute top-5 -translate-x-1/2 whitespace-nowrap tabular-nums" style={{ left: at(w) }}>{new Date(w).getUTCDate()}</span>
+          ))}
           <span className="absolute bottom-0 h-1.5 w-[1.5px] bg-foreground" style={{ left: pct(today) }} aria-hidden />
         </div>
         {stages.map((s) => {

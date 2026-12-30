@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { activeProjectsView, days, fmtDate, groupBlocks, initials, lateBy, forecastTone, localDateTime, nextUp, fitStages, fmtWhen, groupRows, deltaText, monthTicks, timelineDomain, addMonths, laneSpans, monthGrid, setDateFormat, fillPlaceholders, localToday, workspaceToday, minutesText, shouldPing, signoffText, stageColumns, viewersText, stateText, timeAgo, toLines, dayBucket, reminderText, aiStale, actionText, aiProgress, productsFor, timelineSummary, shortDay, monthName, weekday, isDay, isMonth, sinceLine, plural, holdsGate } from "./format"
+import { activeProjectsView, days, fmtDate, groupBlocks, initials, lateBy, forecastTone, localDateTime, nextUp, fitStages, fmtWhen, groupRows, deltaText, monthTicks, tickAlign, timelineDomain, addMonths, laneSpans, monthGrid, setDateFormat, fillPlaceholders, localToday, workspaceToday, minutesText, shouldPing, signoffText, stageColumns, viewersText, stateText, timeAgo, toLines, dayBucket, reminderText, aiStale, actionText, aiProgress, productsFor, timelineSummary, shortDay, monthName, weekday, isDay, isMonth, sinceLine, plural, holdsGate } from "./format"
 
 describe("initials", () => {
   it("takes the first letter of the first two words, upper-cased", () => {
@@ -174,6 +174,13 @@ describe("dashboard timeline", () => {
     const ticks = monthTicks(Date.UTC(2026, 8, 15), Date.UTC(2026, 11, 1))
     expect(ticks.map((t) => new Date(t.t).toISOString().slice(0, 10))).toEqual(["2026-10-01", "2026-11-01"])
     expect(monthTicks(Date.UTC(2024, 0, 1), Date.UTC(2027, 0, 1)).length).toBeLessThanOrEqual(8)
+  })
+  it("aligns edge ticks inward so axis labels do not clip", () => {
+    expect(tickAlign(0)).toBe("translate-x-0")
+    expect(tickAlign(0.07)).toBe("translate-x-0")
+    expect(tickAlign(0.5)).toBe("-translate-x-1/2")
+    expect(tickAlign(0.93)).toBe("-translate-x-full")
+    expect(tickAlign(1)).toBe("-translate-x-full")
   })
 })
 
