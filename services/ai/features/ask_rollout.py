@@ -115,5 +115,5 @@ FEATURE = register(AIFeature(
     description="Answers a question about a rollout from its own notes, risks, scope, tasks, plan changes and documents, citing each passage it used.",
     prompt="ask_rollout.v1.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=refine,
     graders=(facts_kept("vendor", "9 Oct"), cites_its_source),
-    runs="on_demand", budget_s=150, max_tokens=350, temperature=0.1, takes_input=True, project_role=None,
+    runs="on_demand", budget_s=150, max_tokens=1000, temperature=0.1, takes_input=True, project_role=None,
 ))

@@ -70,5 +70,5 @@ FEATURE = register(AIFeature(
     description="Drafts what went wrong and what to repeat from a rollout's history, each with its evidence, for the project manager to save to the lessons library.",
     prompt="lessons.v2.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=refine,
     graders=(finds("lessons", ["access", "vendor"], at_least=1.0), never_says("Ravi", "change-freeze", "cut-overs"), has_repeat),
-    runs="on_demand", budget_s=150, max_tokens=600, temperature=0.2, project_role="manage_project",
+    runs="on_demand", budget_s=150, max_tokens=1500, temperature=0.2, project_role="manage_project",
 ))

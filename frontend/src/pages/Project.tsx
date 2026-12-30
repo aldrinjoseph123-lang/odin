@@ -20,13 +20,15 @@ import { ScopePanel } from "@/components/ScopePanel"
 import { AIChase } from "@/components/AIChase"
 import { AICatchUp } from "@/components/AICatchUp"
 import { AIAsk } from "@/components/AIAsk"
+import { HandoverBriefButton } from "@/components/HandoverBriefCard"
 import { AINotesTasks } from "@/components/AINotesTasks"
 import { LessonsPanel } from "@/components/LessonsPanel"
 import { FieldValues } from "@/components/FieldValues"
 import { AsksPanel } from "@/components/AsksPanel"
 import { PendingDoc } from "@/components/DocReview"
 import { IntakeBanner } from "@/components/PendingIntake"
-import { ApiError, flowDetail, plan, postForm, projectActivity, projectExtras, type FormReply, type PlanData, type ProjectExtras, type User } from "@/lib/api"
+import { ApiError, flowDetail, plan, postForm, preReviewDoc, projectActivity, projectExtras, type FormReply, type PlanData, type ProjectExtras, type User } from "@/lib/api"
+import { useAICaps } from "@/lib/useAICaps"
 import { useLoad } from "@/lib/useLoad"
 import { submitKey } from "@/lib/useSubmitShortcut"
 import { cn } from "@/lib/utils"
@@ -48,6 +50,7 @@ const MISSING = "This rollout does not exist, or you are not on it."
 
 export default function Project({ user }: { user: User }) {
   const id = Number(useParams().id)
+  const caps = useAICaps()
   const [notice, setNotice] = useState<{ text: string; undo?: string | null; bad?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [planRefresh, setPlanRefresh] = useState(0)   // a RAID change or a stage move moves the plan and the health
@@ -171,6 +174,7 @@ export default function Project({ user }: { user: User }) {
       <div className="grid grid-cols-1 gap-4 px-5 pb-4 [&>*]:min-w-0">
         <div className="empty:hidden"><AICatchUp projectId={id} /></div>
         <div className="empty:hidden"><AIAsk projectId={id} /></div>
+        {user.kind !== "external" && caps.handover_brief && <HandoverBriefButton projectId={id} purpose="handover" />}
         <div className="empty:hidden"><AINotesTasks projectId={id} /></div>
         {!closed && <div className="empty:hidden"><AIChase key={planRefresh} projectId={id} /></div>}
         {/* the project manager's daily write sits high, right under the flow (critique 10 Oct) */}
@@ -263,7 +267,7 @@ export default function Project({ user }: { user: User }) {
             {x.documents.map((doc) => (
               <li key={doc.id} className="flex flex-wrap items-center gap-3 text-[13px]">
                 <span className="w-28 shrink-0 truncate text-[12px] text-muted-foreground">{doc.category}</span>
-                {doc.review === "pending" ? <PendingDoc doc={doc} canReview={can.docs} onDecide={(decision, confirmText) => send(`/projects/${id}/documents/${doc.id}/review`, { decision }, confirmText)} /> : <>
+                {doc.review === "pending" ? <PendingDoc doc={doc} canReview={can.docs} onPreReview={caps.doc_review_check ? async () => (await preReviewDoc(id, doc.id)).review : undefined} onDecide={(decision, confirmText) => send(`/projects/${id}/documents/${doc.id}/review`, { decision }, confirmText)} /> : <>
                   {can.download ? <a href={`/projects/${id}/documents/${doc.id}/download`} className="min-w-0 flex-1 truncate font-medium hover:underline">{doc.filename}</a> : <span className="min-w-0 flex-1 truncate font-medium">{doc.filename}</span>}
                   <span className="hidden text-[12px] text-muted-foreground sm:inline">{doc.uploaded_by} · {fmtWhen(doc.uploaded_at)}</span>
                 </>}

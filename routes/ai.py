@@ -40,7 +40,8 @@ def api_settings_ai():
                                           (last_run,))] if last_run else []
     from datetime import datetime, timedelta
     day = db.execute("SELECT COUNT(*) AS calls, SUM(ok = 0) AS failed, AVG(seconds) AS avg_s, MAX(seconds) AS max_s, SUM(prompt_tokens) AS tokens_in, "
-                     "SUM(completion_tokens) AS tokens_out FROM ai_calls WHERE at >= ?", ((datetime.utcnow() - timedelta(hours=24)).isoformat(),)).fetchone()
+                     "SUM(completion_tokens) AS tokens_out, SUM(cached_tokens) AS tokens_cached, SUM(reasoning_tokens) AS tokens_reasoning "
+                     "FROM ai_calls WHERE at >= ?", ((datetime.utcnow() - timedelta(hours=24)).isoformat(),)).fetchone()
     return jsonify(status=status(db), has_key=bool(get_setting(KEY_SETTING)), features=features, jobs=jobs, run_checks=checks,
                    scheduler_alive=healthy(), usage={k: day[k] for k in day.keys()})
 
@@ -396,3 +397,167 @@ def api_lesson_delete(project_id, lesson_id):
     db.commit()
     audit_log("delete_lesson", "project", project_id, project["name"], row["text"][:120])
     return jsonify(ok=True)
+
+
+# ---- Wave 2 & 3 on-demand AI helpers (staff-only, gated, audited) ------------
+
+def _ai_error_response(exc):
+    code = 409 if exc.kind == "gate" else 400 if exc.kind == "skip" else 502
+    return jsonify(error=exc.reason), code
+
+
+@app.route("/api/ai/capabilities")
+@login_required
+def api_ai_capabilities():
+    """Which on-demand AI helpers are currently open for this staff session."""
+    from services.ai import gate
+    if session.get("kind") == "external":
+        return jsonify(po_extract=False, doc_review_check=False, rule_draft=False, ask_portfolio=False, handover_brief=False)
+    keys = ("po_extract", "doc_review_check", "rule_draft", "ask_portfolio", "handover_brief")
+    return jsonify(**{k: gate(k) is None for k in keys})
+
+
+@app.route("/api/ai/po-extract", methods=["POST"])
+@permission_required("create_project")
+def api_ai_po_extract():
+    """Extract rollout fields from an uploaded PO document without saving it.
+    Temp file is read in an isolated child process and deleted immediately."""
+    import os
+    import tempfile
+    from services.ai import complete
+    from services.ai.client import AIError
+    from services.doctext import READABLE, extract_isolated
+    if session.get("kind") == "external":
+        abort(403)
+    f = request.files.get("po_document")
+    if not f or not f.filename:
+        return jsonify(error="Attach a PO document first"), 400
+    ext = os.path.splitext(f.filename)[1].lower().lstrip(".")
+    if ext not in READABLE:
+        return jsonify(error=f".{ext or 'file'} files cannot be read automatically (use PDF, DOCX, XLSX, TXT, CSV, or EML)"), 400
+    fd, tmp_path = tempfile.mkstemp(prefix="odin-po-", suffix=f".{ext}")
+    try:
+        os.close(fd)
+        f.save(tmp_path)
+        if os.path.getsize(tmp_path) > 25 * 1024 * 1024:
+            return jsonify(error="File is too large to read automatically (max 25 MB)"), 400
+        text, err = extract_isolated(tmp_path, ext, timeout=30)
+    finally:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+    if not text:
+        return jsonify(error=err or "Could not read text from the PO document"), 400
+    try:
+        out, meta = complete("po_extract", given={"text": text, "filename": f.filename})
+    except AIError as exc:
+        return _ai_error_response(exc)
+    audit_log("ai_po_extract", "project", None, f.filename[:120], f"model={meta['model']} {meta['seconds']}s")
+    return jsonify(ok=True, data=out, model=meta["model"], seconds=meta["seconds"])
+
+
+@app.route("/api/projects/<int:project_id>/documents/<int:doc_id>/ai-prereview", methods=["POST"])
+@login_required
+def api_ai_doc_prereview(project_id, doc_id):
+    """Pre-review a pending external upload in an isolated child process without
+    writing its text to doc_text (preserving pending-document isolation)."""
+    import os
+    from db import UPLOAD_DIR
+    from services import doc_review
+    from services.ai import complete
+    from services.ai.client import AIError
+    from services.doctext import extract_isolated
+    project = load_project(project_id)
+    if session.get("kind") == "external" or not project_allows(project_id, "manage_documents"):
+        abort(403)
+    db = get_db()
+    doc = db.execute(
+        "SELECT id, filename, category, stored_name FROM documents WHERE id = ? AND project_id = ? AND deleted_at IS NULL AND review_status = ?",
+        (doc_id, project_id, doc_review.PENDING),
+    ).fetchone()
+    if doc is None:
+        abort(404)
+    root = os.path.realpath(os.path.join(UPLOAD_DIR, str(project_id)))
+    path = os.path.realpath(os.path.join(root, doc["stored_name"]))
+    if os.path.commonpath([root, path]) != root or not os.path.exists(path):
+        return jsonify(error="The uploaded file is missing"), 404
+    ext = os.path.splitext(doc["filename"])[1].lower().lstrip(".")
+    text, err = extract_isolated(path, ext, timeout=30)
+    if not text:
+        return jsonify(error=err or "Could not read text from this file"), 400
+    ask = doc_review.ask_of(db, doc_id)
+    try:
+        out, meta = complete(
+            "doc_review_check",
+            project_id=project_id,
+            given={"text": text, "filename": doc["filename"], "category": doc["category"],
+                   "ask_title": ask["title"] if ask else "", "client": project["client"]},
+        )
+    except AIError as exc:
+        return _ai_error_response(exc)
+    audit_log("ai_doc_prereview", "project", project_id, project["name"], f"doc {doc_id} {doc['filename']}: {out['verdict']}")
+    return jsonify(ok=True, review=out, model=meta["model"], seconds=meta["seconds"])
+
+
+@app.route("/api/settings/rules/ai-draft", methods=["POST"])
+@permission_required("manage_rules")
+def api_ai_rule_draft():
+    """Draft a validated automation rule from plain English without saving it."""
+    from services.ai import complete
+    from services.ai.client import AIError
+    if session.get("kind") == "external":
+        abort(403)
+    desc = str(json_body().get("description") or "").strip()[:800]
+    if len(desc) < 8:
+        return jsonify(error="Describe the automation in a few words first"), 400
+    try:
+        out, meta = complete("rule_draft", given={"description": desc})
+    except AIError as exc:
+        return _ai_error_response(exc)
+    audit_log("ai_rule_draft", "settings", None, "rules", f"valid={out['valid']} model={meta['model']}")
+    return jsonify(ok=True, draft=out, model=meta["model"], seconds=meta["seconds"])
+
+
+@app.route("/api/ai/ask-portfolio", methods=["POST"])
+@permission_required("view_board")
+def api_ai_ask_portfolio():
+    """Answer a staff question across all open rollouts visible to the user."""
+    from core import project_scope
+    from db import PROJECT_OPEN_SQL
+    from services.ai import complete
+    from services.ai.client import AIError
+    if session.get("kind") == "external":
+        abort(403)
+    question = str(json_body().get("question") or "").strip()[:300]
+    if len(question) < 5:
+        return jsonify(error="Type a question of at least 5 characters"), 400
+    scope_sql, scope_params = project_scope()
+    ids = [r[0] for r in get_db().execute(f"SELECT p.id FROM projects p WHERE p.deleted_at IS NULL AND {PROJECT_OPEN_SQL}{scope_sql}", scope_params)]
+    try:
+        out, meta = complete("ask_portfolio", given={"question": question, "project_ids": ids})
+    except AIError as exc:
+        return _ai_error_response(exc)
+    audit_log("ai_ask_portfolio", "portfolio", None, "portfolio", f"model={meta['model']} found={out['found']}")
+    return jsonify(ok=True, result=out, model=meta["model"], seconds=meta["seconds"])
+
+
+@app.route("/api/projects/<int:project_id>/ai/handover-brief", methods=["POST"])
+@permission_required("view_project_detail")
+def api_ai_handover_brief(project_id):
+    """Generate a concise staff handover or stage-gate briefing."""
+    from services.ai import complete
+    from services.ai.client import AIError
+    project = load_project(project_id)
+    if session.get("kind") == "external" or not project_allows(project_id, "manage_project"):
+        abort(403)
+    body = json_body()
+    given = {
+        "purpose": str(body.get("purpose") or "handover")[:40],
+        "target_stage": str(body.get("target_stage") or "")[:100],
+        "gate_reasons": body.get("gate_reasons") if isinstance(body.get("gate_reasons"), list) else [],
+    }
+    try:
+        out, meta = complete("handover_brief", project_id=project_id, given=given)
+    except AIError as exc:
+        return _ai_error_response(exc)
+    audit_log("ai_handover_brief", "project", project_id, project["name"], f"purpose={given['purpose']} model={meta['model']}")
+    return jsonify(ok=True, brief=out, model=meta["model"], seconds=meta["seconds"])

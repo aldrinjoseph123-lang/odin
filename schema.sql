@@ -622,7 +622,8 @@ CREATE INDEX IF NOT EXISTS idx_ai_suggestions_project ON ai_suggestions (project
 
 CREATE TABLE IF NOT EXISTS ai_calls (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, feature TEXT, job_id INTEGER, project_id INTEGER, username TEXT,
-    model TEXT, input_chars INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER, seconds REAL, ok INTEGER NOT NULL, error TEXT
+    model TEXT, input_chars INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER,
+    cached_tokens INTEGER, reasoning_tokens INTEGER, seconds REAL, ok INTEGER NOT NULL, error TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ai_calls_at ON ai_calls (at);
 

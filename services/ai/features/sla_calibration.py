@@ -49,5 +49,5 @@ FEATURE = register(AIFeature(
     description="Says in one sentence per proposal what the history shows when a stage's SLA disagrees with how long the stage really takes.",
     prompt="sla_calibration.v3.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=refine,
     graders=(same_count, facts_kept("Design", "Hand-over", "8", "11", "6"), never_says("Kickoff", "4 of 5", "4 rollouts", "exceeded")),
-    runs="nightly", scope="portfolio", budget_s=150, max_tokens=500, temperature=0.1, project_role=None,
+    runs="nightly", scope="portfolio", budget_s=150, max_tokens=1200, temperature=0.1, project_role=None,
 ))

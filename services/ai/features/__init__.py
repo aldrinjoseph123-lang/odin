@@ -15,3 +15,8 @@ from services.ai.features import sla_calibration  # noqa: F401
 from services.ai.features import ask_rollout  # noqa: F401
 from services.ai.features import notes_to_tasks  # noqa: F401
 from services.ai.features import lessons  # noqa: F401
+from services.ai.features import po_extract  # noqa: F401
+from services.ai.features import doc_review_check  # noqa: F401
+from services.ai.features import rule_draft  # noqa: F401
+from services.ai.features import ask_portfolio  # noqa: F401
+from services.ai.features import handover_brief  # noqa: F401

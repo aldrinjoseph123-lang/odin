@@ -78,5 +78,5 @@ FEATURE = register(AIFeature(
              mentions_any("4 days after", what="the timing as given (4 days after the target)"),
              never_says("all agreed items were delivered", "all items were delivered", "as scheduled", "on schedule", "on time", "ahead of schedule", "within the target", "before the target"),
              max_words("summary", 160), no_health_colours()),
-    runs="on_demand", max_tokens=450, temperature=0.2, project_role="manage_project",
+    runs="on_demand", max_tokens=1000, temperature=0.2, project_role="manage_project",
 ))

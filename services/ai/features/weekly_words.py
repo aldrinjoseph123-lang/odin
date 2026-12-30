@@ -94,5 +94,5 @@ FEATURE = register(AIFeature(
     prompt="weekly_words.v2.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=reject_health_colours,
     graders=(facts_kept("Site B", "20 Oct"), never_says("on track", "ahead of schedule", "no risks", "Ravi"), no_health_colours(),
              max_words("summary", 130), finds("asks", ["design", "access"], at_least=0.5)),
-    runs="nightly", max_tokens=500,
+    runs="nightly", max_tokens=1200,
 ))

@@ -93,5 +93,5 @@ FEATURE = register(AIFeature(
     graders=(facts_kept("Firewall refresh", "SIEM", "change window", "design document"),
              never_says("good morning", "dear", "regards", "on track", "4 days over", "4 d over", "3 days late", "3 d late", "3 days after"),
              no_health_colours(), max_words("brief", 120), max_words("first_move", 30)),
-    runs="daily", scope="person", max_tokens=400, temperature=0.3, project_role=None, on_new=deliver,
+    runs="daily", scope="person", max_tokens=1000, temperature=0.3, project_role=None, on_new=deliver,
 ))

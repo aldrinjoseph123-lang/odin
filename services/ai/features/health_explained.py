@@ -60,5 +60,5 @@ FEATURE = register(AIFeature(
     description="Explains an amber or red rollout's health in two sentences and suggests the first move, from the reasons Odin computed.",
     prompt="health_explained.v1.txt", schema=SCHEMA, gather=gather, fixture=fixture,
     graders=(facts_kept("Design", "approv"), never_says("on track", "green"), max_words("why", 60), max_words("first_move", 30)),
-    runs="nightly", max_tokens=250, temperature=0.2, project_role=None,
+    runs="nightly", max_tokens=1000, temperature=0.2, project_role=None,
 ))

@@ -104,5 +104,5 @@ FEATURE = register(AIFeature(
     prompt="catch_up.v3.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=refine,
     graders=(facts_kept("Sam Rivera", "Ann Lee", "Design", "29 Sep", "Site B", "vendor"), never_says("on track", "4 days over", "4 d over", "could cause", "may lead to", "cost overrun"),
              max_words("where_it_stands", 70), max_words("what_changed", 70)),
-    runs="on_demand", budget_s=150, max_tokens=500, temperature=0.2, project_role=None,
+    runs="on_demand", budget_s=150, max_tokens=1200, temperature=0.2, project_role=None,
 ))

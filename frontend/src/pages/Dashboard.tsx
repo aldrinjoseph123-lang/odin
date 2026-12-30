@@ -13,6 +13,7 @@ import { UserAvatar } from "@/components/UserAvatar"
 import { TeamStack } from "@/components/TeamStack"
 import { WorkloadRows } from "@/components/WorkloadRows"
 import { SinceRows } from "@/components/SinceLastLooked"
+import { AskPortfolio } from "@/components/AskPortfolio"
 import { hrs, weekLabel } from "@/lib/workload"
 import { Ago } from "@/components/Ago"
 import { PageSkeleton, LoadError } from "@/components/PageSkeleton"
@@ -870,6 +871,7 @@ export default function Dashboard({ user }: { user: User }) {
           )}
         </span>
       </div>
+      {user.kind !== "external" && <AskPortfolio />}
 
       <div className={cn("mt-3 grid items-start gap-4", GRID_CLASS[cols])}>
         {packed.map(({ item, span }) => {

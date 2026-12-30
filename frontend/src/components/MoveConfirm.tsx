@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input"
 import { Notice } from "@/components/Notice"
 import { gateText, holdsGate, plural } from "@/lib/format"
 import { ApiError, changeStage, type FlowDetail } from "@/lib/api"
+import { HandoverBriefButton } from "@/components/HandoverBriefCard"
+import { useAICaps } from "@/lib/useAICaps"
 
 // The one way a rollout moves to its next stage, from the detail's rail or a
 // Kanban drop: what the move will do next to the button that does it, a
@@ -26,6 +28,7 @@ export function MoveConfirm({ d, from = d.stage, onMoved, onStale, quiet, confir
   heading?: "h2" | "h3"
   bare?: boolean             // inside a dialog: no card of its own, no heading (the dialog's title says it)
 }) {
+  const caps = useAICaps()
   const [note, setNote] = useState("")
   const [confirming, setConfirming] = useState(!!confirmNow)
   const [busy, setBusy] = useState(false)
@@ -77,6 +80,9 @@ export function MoveConfirm({ d, from = d.stage, onMoved, onStale, quiet, confir
       </ul>
       <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" aria-label="Stage change note, shared with the customer and partners" aria-describedby={`move-note-${d.id}`} maxLength={5000} className="h-8 text-[13px]" />
       <p id={`move-note-${d.id}`} className="mt-1 text-[12px] text-muted-foreground">Shared with the customer and partners.</p>
+      {held.length > 0 && caps.handover_brief && (
+        <HandoverBriefButton projectId={d.id} purpose="gate_override" targetStage={next} gateReasons={held.map((g) => g.text)} />
+      )}
       {held.length > 0 && d.gate?.can_override && (overriding ? (
         <>
           <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={gated.length ? "Why move past the gate?" : "Why move on without the customer's approval?"} aria-label="Reason for moving past the gate, kept in the stage history" aria-describedby={`move-why-${d.id}`} maxLength={300} className="mt-2 h-8 text-[13px]" autoFocus />

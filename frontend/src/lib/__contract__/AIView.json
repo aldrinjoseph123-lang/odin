@@ -47,7 +47,9 @@
   "calls": 0,
   "failed": null,
   "max_s": null,
+  "tokens_cached": null,
   "tokens_in": null,
-  "tokens_out": null
+  "tokens_out": null,
+  "tokens_reasoning": null
  }
 }
