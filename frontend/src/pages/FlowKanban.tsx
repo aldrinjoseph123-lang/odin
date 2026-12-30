@@ -13,6 +13,7 @@ import { stateText, fmtDate } from "@/lib/format"
 import { boardColumns, canDrag, columnOf, dropRefusal } from "@/lib/board"
 import { toast } from "@/lib/toast"
 import { usePref } from "@/lib/usePref"
+import { checkbox } from "@/lib/ui"
 import type { FlowRow } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -38,8 +39,8 @@ export default function FlowKanban({ rows, columns, selectedId, onSelect, onMove
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows])
   const base = useMemo(() => boardColumns(rows, shown), [rows, shown])
   const [value, setValue] = useState(base)
-  useEffect(() => setValue(base), [base])
   const [active, setActive] = useState<FlowRow | null>(null)
+  useEffect(() => { if (!active) setValue(base) }, [base, active])
 
   // the board previews a card wherever it is dragged; keep only its own column and its next stage
   function preview(next: Record<string, FlowRow[]>) {
@@ -62,7 +63,7 @@ export default function FlowKanban({ rows, columns, selectedId, onSelect, onMove
               <legend className="mb-1 text-[12px] font-semibold text-nav-fg">Stages on the board</legend>
               {columns.map((c) => (
                 <label key={c} className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted">
-                  <input type="checkbox" checked={!hidden.includes(c)} onChange={() => toggle(hidden, setHidden, c)} className="h-3.5 w-3.5 accent-primary" />{c}
+                  <input type="checkbox" checked={!hidden.includes(c)} onChange={() => toggle(hidden, setHidden, c)} className={checkbox} />{c}
                 </label>
               ))}
             </fieldset>
@@ -70,6 +71,12 @@ export default function FlowKanban({ rows, columns, selectedId, onSelect, onMove
           </PopoverContent>
         </Popover>
       </div>
+      {rows.length === 0 && (
+        <div className="mx-5 mb-3 rounded-lg border border-dashed border-border bg-card px-4 py-3 text-[13px] text-muted-foreground">
+          No rollouts match this view. Try clearing your filters or{" "}
+          <Link to="/projects/new" className="font-medium text-primary-text hover:underline">add a rollout</Link>.
+        </div>
+      )}
       {/* the cards' description says what the handle really does (dnd-kit's default spoke of Space and arrow keys: P3-47) */}
       <Kanban value={value} onValueChange={preview} onValueCommit={commit} getItemValue={(r: FlowRow) => String(r.id)} restoreOnCancel
         accessibility={{ screenReaderInstructions: { draggable: "To move this rollout to its next stage, press Enter on its handle, then confirm." } }}

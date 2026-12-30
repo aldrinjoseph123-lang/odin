@@ -50,16 +50,19 @@ export function DocTemplates() {
   const begin = (e: Editing) => { setPreview(null); setSaved(e.id ? JSON.stringify({ name: e.name, config: e.config }) : ""); setEdit(e) }
   const startNew = (kind: DocKind) => begin({ kind, name: "", config: structuredClone(d.kinds[kind].default) })
 
-  if (edit) return (
-    <Editor d={d} edit={edit} setEdit={setEdit} busy={busy} notice={notice} preview={preview} onPreview={showPreview} changed={!edit.id || JSON.stringify({ name: edit.name, config: edit.config }) !== saved}
-      onCancel={() => { setEdit(null); setPreview(null) }}
+  if (edit) {
+    const changed = !edit.id || JSON.stringify({ name: edit.name, config: edit.config }) !== saved
+    return (
+    <Editor d={d} edit={edit} setEdit={setEdit} busy={busy} notice={notice} preview={preview} onPreview={showPreview} changed={changed}
+      onCancel={async () => { if (!changed || await askConfirm("Discard unsaved template changes?", "Discard")) { setEdit(null); setPreview(null) } }}
       onSave={() => run(async () => { await saveDocTemplate(edit.kind, edit.name, edit.config, edit.id); setEdit(null); setPreview(null) }, "Template saved.")}
       onLogo={async (key, file) => {
         setBusy(true); setNotice(null)
         try { const name = await uploadDocLogo(file); setEdit((cur) => (cur ? { ...cur, config: { ...cur.config, [key]: name } } : cur)) }
         catch (e) { setNotice({ text: e instanceof ApiError ? e.message : "That image could not be used", bad: true }) } finally { setBusy(false) }
       }} />
-  )
+    )
+  }
 
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -125,7 +128,7 @@ function Editor({ d, edit, setEdit, busy, notice, preview, changed, onPreview, o
           <fieldset><legend className="mb-2 text-[13px] font-medium">Accent</legend>
             <div className="flex flex-wrap gap-2">
               {d.accents.map((a) => <button key={a} type="button" onClick={() => set({ accent: a })} aria-label={a} aria-pressed={c.accent === a}
-                className={cn("h-7 w-7 rounded-full ring-offset-2 ring-offset-card", c.accent === a && "ring-2 ring-foreground")} style={{ background: SWATCH[a] }} />)}
+                className={cn("h-7 w-7 rounded-full outline-none ring-offset-2 ring-offset-card focus-visible:ring-2 focus-visible:ring-ring", c.accent === a && "ring-2 ring-foreground")} style={{ background: SWATCH[a] }} />)}
             </div>
           </fieldset>
           {(["logo", "co_logo"] as const).map((key) => (
@@ -162,7 +165,7 @@ function Editor({ d, edit, setEdit, busy, notice, preview, changed, onPreview, o
 
         <section className="panel grid grid-cols-1 gap-3 p-4" aria-label="Wording">
           <PanelTitle className="mb-0">Wording</PanelTitle>
-          <p className="-mt-1 text-[12px] text-muted-foreground">Placeholders: {Object.entries(d.placeholders).map(([p, what]) => <code key={p} title={what} className="mr-2 rounded bg-muted px-1">{`{${p}}`}</code>)}</p>
+          <p className="-mt-1 text-[12px] text-muted-foreground">Placeholders: {Object.entries(d.placeholders).map(([p, what]) => <span key={p} className="mr-2 inline-block"><code className="rounded bg-muted px-1">{`{${p}}`}</code> <span className="sr-only">({what})</span></span>)}</p>
           {k.texts.map((t) => (
             <Field key={t.key} label={t.label} hint={t.help}>
               <textarea rows={t.key === "terms" ? 3 : 2} maxLength={3000} value={c.texts[t.key] ?? ""} onChange={(e) => set({ texts: { ...c.texts, [t.key]: e.target.value } })}
@@ -177,7 +180,7 @@ function Editor({ d, edit, setEdit, busy, notice, preview, changed, onPreview, o
           <Button variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
         </div>
       </div>
-      <section className="panel sticky top-4 flex min-h-[70vh] flex-col p-2" aria-label="Preview">
+      <section className="panel flex min-h-[70vh] flex-col p-2 xl:sticky xl:top-4" aria-label="Preview">
         {preview ? <iframe src={preview} title="Template preview" className="h-full min-h-[70vh] w-full flex-1 rounded-lg border-0 bg-white" />
           : <div className="grid grid-cols-1 flex-1 place-items-center p-6 text-center text-[13px] text-muted-foreground">Preview renders this template on your newest rollout{edit.kind === "portfolio" ? "s" : ""}, before you save it.</div>}
       </section>

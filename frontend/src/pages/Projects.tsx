@@ -71,12 +71,14 @@ export default function Projects({ user }: { user: User }) {
     <div className="flex h-full flex-col px-5 pb-4 pt-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-[17px] font-semibold tracking-tight">Rollouts</h1>
-        <p className="text-[13px] text-muted-foreground">{data.total} {filtered ? "matching" : activeView === "closed" ? "in total" : "active"}</p>
+        <p className="text-[13px] text-muted-foreground">
+          {activeView === "pending" ? `${data.pending} awaiting intake` : `${data.total} ${filtered ? "matching" : activeView === "closed" ? "in total" : "active"}`}
+        </p>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Segmented label="Layout" value={layout} onChange={pickLayout}
             options={[{ value: "table", label: <span className="sr-only">Table</span>, icon: <List className="h-3.5 w-3.5" aria-hidden /> }, { value: "cards", label: <span className="sr-only">Cards</span>, icon: <LayoutGrid className="h-3.5 w-3.5" aria-hidden /> }]} />
           <a href={`/projects/export.csv${query ? `?${query}` : ""}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Export CSV</a>
-          <a href="/reports/all" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>Portfolio report <ExternalLink className="h-3.5 w-3.5" /></a>
+          <a href="/reports/all" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>Portfolio report <ExternalLink className="h-3.5 w-3.5" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a>
         </div>
       </div>
 
@@ -198,14 +200,16 @@ export default function Projects({ user }: { user: User }) {
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-3 text-[13px] text-muted-foreground">
-        {data.total_pages > 1 && <>
-          <Pager page={data.page} pages={data.total_pages} href={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); return `?${q}` }}
-            onPage={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); setParams(q) }} />
-          <span>·</span>
-        </>}
-        <span>{data.total} rollout{data.total === 1 ? "" : "s"}</span>
-      </div>
+      {activeView !== "pending" && (
+        <div className="mt-2 flex items-center gap-3 text-[13px] text-muted-foreground">
+          {data.total_pages > 1 && <>
+            <Pager page={data.page} pages={data.total_pages} href={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); return `?${q}` }}
+              onPage={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); setParams(q) }} />
+            <span>·</span>
+          </>}
+          <span>{data.total} rollout{data.total === 1 ? "" : "s"}</span>
+        </div>
+      )}
     </div>
   )
 }

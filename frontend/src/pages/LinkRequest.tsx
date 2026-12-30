@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { AuthHeading, AuthLayout } from "@/components/Brand"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ApiError, postForm, session } from "@/lib/api"
@@ -19,7 +19,14 @@ export default function LinkRequest() {
   useEffect(() => {
     document.title = "Sign in by email · Odin"
     // the expired-link flash arrives here; ?expired already covers the wording
-    session().then((s) => { if (s.signin?.link_minutes) setMinutes(s.signin.link_minutes); if (s.messages?.length && !params.get("expired")) setMessage({ text: s.messages.join(" ") }) }).catch(() => {})
+    session().then((s) => {
+      if (s.signin?.link_minutes) setMinutes(s.signin.link_minutes)
+      if (!params.get("expired") && s.flash_items?.length) {
+        setMessage({ text: s.flash_items.map((f) => f.text).join(" "), bad: s.flash_items.some((f) => f.category === "error") })
+      } else if (!params.get("expired") && s.messages?.length) {
+        setMessage({ text: s.messages.join(" ") })
+      }
+    }).catch(() => {})
   }, [params])
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -38,11 +45,9 @@ export default function LinkRequest() {
       <form onSubmit={submit} className="grid grid-cols-1 gap-4" aria-busy={busy}>
         <div className="grid grid-cols-1 gap-2">
           <Label htmlFor="email" className="text-[14px]">Email</Label>
-          <Input id="email" type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 text-base" />
+          <Input id="email" type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => { setEmail(e.target.value); if (message) setMessage(null) }} className="h-11 text-base" />
         </div>
-        <Button type="submit" className="mt-1 h-11 text-sm" loading={busy}>
-          {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Sending…</> : "Email me a sign-in link"}
-        </Button>
+        <Button type="submit" className="mt-1 h-11 text-sm" loading={busy}>Email me a sign-in link</Button>
       </form>
       <Link to="/login" className="mt-6 inline-flex min-h-11 items-center gap-2 text-[14px] text-primary-text hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Staff sign-in</Link>
     </AuthLayout>

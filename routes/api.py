@@ -92,7 +92,9 @@ def api_session():
     later inside an unrelated reply."""
     from flask import get_flashed_messages
     user = _current_user()
-    messages = [str(m) for m in get_flashed_messages()]
+    flashes = get_flashed_messages(with_categories=True)
+    messages = [str(m) for _, m in flashes]
+    flash_items = [{"text": str(m), "category": cat or "message"} for cat, m in flashes]
     from routes.sso import sso_configured, sso_enforced
     # what the sign-in page offers: Microsoft for staff, and whether the
     # password form is hidden (then only at /login/password, for flagged accounts)
@@ -101,7 +103,7 @@ def api_session():
     from routes.client import app_version   # the page compares it with the one it loaded with (advice A20)
     # the workspace time zone: the page counts "today" (overdue, late by n days) on the workspace's
     # calendar, as the server does, not on the browser's
-    out = {"csrf": csrf_token(), "user": user, "messages": messages, "signin": signin, "version": app_version(),
+    out = {"csrf": csrf_token(), "user": user, "messages": messages, "flash_items": flash_items, "signin": signin, "version": app_version(),
            "timezone": policy("timezone")}
     if user and user["role"] == "Admin":
         from scheduler import SCHEDULER_STALE_SECONDS, heartbeat_age

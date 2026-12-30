@@ -18,6 +18,7 @@ const tagVariants = cva(
         default: "bg-accent text-accent-foreground",
         bad: "bg-bad-soft text-bad",   // an open blocker: the one red here besides overdue (DESIGN.md)
         warn: "bg-warn-soft text-warn",   // a count that needs a look: amber, never red
+        ok: "bg-ok-soft text-ok",
         source: "border border-border text-foreground [a]:hover:bg-muted",
         scope: "",
         impact: "",
@@ -34,7 +35,7 @@ const LEVEL_TONE = {
 } as const
 
 type TagProps = useRender.ComponentProps<"span"> & (
-  | { kind?: "plain" | "role" | "kind" | "default" | "source" | "warn" | "bad"; level?: undefined }
+  | { kind?: "plain" | "role" | "kind" | "default" | "source" | "warn" | "bad" | "ok"; level?: undefined }
   | { kind: "scope" | "impact"; level: string }
 )
 

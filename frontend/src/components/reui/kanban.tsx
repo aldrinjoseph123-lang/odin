@@ -91,10 +91,12 @@ const ColumnContext = createContext<{
 })
 
 const ItemContext = createContext<{
+  attributes?: DraggableAttributes
   listeners: DraggableSyntheticListeners | undefined
   isDragging?: boolean
   disabled?: boolean
 }>({
+  attributes: undefined,
   listeners: undefined,
   isDragging: false,
   disabled: false,
@@ -190,7 +192,7 @@ function Kanban<T>({
   render,
   onMove,
   onValueCommit,
-  restoreOnCancel = false,
+  restoreOnCancel = true,
   onDragStart,
   onDragEnd,
   onDragCancel,
@@ -783,7 +785,7 @@ function KanbanColumnHandle({
     className: cn(
       /* Keyboard focus shows it too. focus-within would also match the focus
          a mousedown gives the handle, so it would stay shown after a drag. */
-      "opacity-0 transition-opacity group-hover/kanban-column:opacity-100 focus-visible:opacity-100 has-focus-visible:opacity-100",
+      "opacity-0 transition-opacity group-hover/kanban-column:opacity-100 focus-visible:opacity-100 has-focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
       cursor && (isDragging ? "cursor-grabbing!" : "cursor-grab!"),
       className
     ),
@@ -848,8 +850,6 @@ function KanbanItem({
         "data-disabled": disabled,
         ref: setNodeRef,
         style,
-        ...attributes,
-        "aria-disabled": undefined,   // a card that cannot be dragged is not disabled: its links still work
         className: cn(
           isSortableDragging && "opacity-50 z-50",
           disabled && "opacity-50",
@@ -862,8 +862,8 @@ function KanbanItem({
     <ItemContext.Provider
       value={
         isOverlay
-          ? { listeners: undefined, isDragging: true, disabled: false }
-          : { listeners, isDragging: isItemDragging, disabled }
+          ? { attributes: undefined, listeners: undefined, isDragging: true, disabled: false }
+          : { attributes, listeners, isDragging: isItemDragging, disabled }
       }
     >
       {useRender({
@@ -885,12 +885,13 @@ function KanbanItemHandle({
   cursor = true,
   ...props
 }: KanbanItemHandleProps) {
-  const { listeners, isDragging, disabled } = useContext(ItemContext)
+  const { attributes, listeners, isDragging, disabled } = useContext(ItemContext)
 
   const defaultProps = {
     "data-slot": "kanban-item-handle",
     "data-dragging": isDragging,
     "data-disabled": disabled,
+    ...attributes,
     ...listeners,
     className: cn(
       cursor && (isDragging ? "cursor-grabbing!" : "cursor-grab!"),

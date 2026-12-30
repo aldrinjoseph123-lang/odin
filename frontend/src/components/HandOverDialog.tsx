@@ -23,7 +23,7 @@ export function HandOverDialog({ u, colleagues, busy, send, onClose }: {
     if (await send(`/users/${u.id}/active`, { active: "0", ...(to ? { handover_to: to } : {}) }, undefined, setProblem)) onClose(true)
   }
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(false) }}>
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(false) }}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="grid grid-cols-1 gap-4">
           <DialogHeader>
@@ -38,7 +38,7 @@ export function HandOverDialog({ u, colleagues, busy, send, onClose }: {
           </Field>
           {problem && <Notice bad>{problem}</Notice>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onClose(false)}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onClose(false)}>Cancel</Button>
             <Button type="submit" variant="destructive" loading={busy}>{to ? "Hand over and deactivate" : "Deactivate"}</Button>
           </DialogFooter>
         </form>

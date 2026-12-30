@@ -19,7 +19,7 @@ import { fmtDateY } from "@/lib/format"
 import { copyWithToast } from "@/lib/copy"
 import { Notice } from "@/components/Notice"
 import { cn } from "@/lib/utils"
-import { isDark } from "@/lib/theme"
+import { useAppearance } from "@/lib/theme"
 import { DocTemplates } from "@/components/DocTemplates"
 import { AISettings } from "@/components/AISettings"
 import { SlaCheck } from "@/components/SlaCheck"
@@ -152,7 +152,7 @@ function SettingsSection({ section }: { section: string }) {
                     <label className="flex items-center gap-2 text-[12px] text-muted-foreground" title="Partners and customers on the rollout can see and download these">
                       <Switch size="sm" checked={c.partners} aria-disabled={busy || undefined} onCheckedChange={(on) => send(`/settings/doc-categories/${c.id}/partners`, on ? { partners: "on" } : {})}
                         aria-label={`Partners see ${c.name}`} />partners</label>
-                    <button type="button" aria-disabled={busy || undefined} onClick={() => send(`/settings/doc-categories/${c.id}/delete`, {}, `Delete category ${c.name}?`)} aria-label={`Delete ${c.name}`} className="text-muted-foreground hover:text-destructive aria-disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /></button>
+                    <button type="button" aria-disabled={busy || undefined} onClick={() => send(`/settings/doc-categories/${c.id}/delete`, {}, `Delete category ${c.name}?`)} aria-label={`Delete ${c.name}`} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive aria-disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /></button>
                   </li>
                 ))}
               </ul>
@@ -255,17 +255,30 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 // The system map is a self-contained page shipped with each release; the
 // change log opens first. It follows the app's light or dark theme.
 function SystemMap() {
+  const { theme } = useAppearance()
+  const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   return (
-    <iframe title="Odin System Map" src={`/settings/map/page?embed=1&tab=changes&theme=${isDark() ? "dark" : "light"}`}
+    <iframe title="Odin System Map" src={`/settings/map/page?embed=1&tab=changes&theme=${dark ? "dark" : "light"}`}
       className="h-[calc(100dvh-200px)] min-h-[640px] w-full rounded-xl border border-border bg-background" />
   )
+}
+
+const normPolicy = (p: Policy, val: Policy["value"]) => {
+  if (p.kind === "domains" || p.kind === "emails") {
+    const raw = Array.isArray(val) ? val.join(",") : String(val ?? "")
+    return raw.split(",").map((s) => s.trim()).filter(Boolean).join(",")
+  }
+  if (p.kind === "multi") {
+    return [...(Array.isArray(val) ? val : [])].sort().join(",")
+  }
+  return JSON.stringify(val)
 }
 
 function PolicyForm({ area, title, hint, policies, templates, busy, send }: {
   area: Policy["area"]; title: string; hint?: string; policies: Policy[]; templates: SettingsData["templates"]; busy: boolean; send: Send
 }) {
   const [v, setV] = useState<Record<string, Policy["value"]>>(() => Object.fromEntries(policies.map((p) => [p.key, p.value])))
-  const dirty = policies.some((p) => JSON.stringify(p.value) !== JSON.stringify(v[p.key]))
+  const dirty = policies.some((p) => normPolicy(p, p.value) !== normPolicy(p, v[p.key]))
   useUnsavedGuard(dirty)   // the settings menu is a link: leaving the section asks (review P2-30)
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -287,23 +300,27 @@ function PolicyForm({ area, title, hint, policies, templates, busy, send }: {
     <Panel title={title} hint={hint}>
       <form onSubmit={submit} className="grid grid-cols-1 gap-4">
         <div className="grid grid-cols-1 gap-4">
-          {policies.map((p) => (
+          {policies.map((p) => {
+            const hasHint = Boolean(p.hint || p.help)
+            const hintId = hasHint ? `hint-${p.key}` : undefined
+            return (
             <div key={p.key} id={`row-${p.key}`} className="grid min-w-0 content-start gap-1">
               {p.kind === "bool" ? (
-                <label className="flex items-start gap-2 text-[13px] font-medium">
-                  <Switch checked={!!v[p.key]} onCheckedChange={(c) => setV({ ...v, [p.key]: c })} className="mt-1" />{p.label}
-                </label>
-              ) : (
+                <div className="flex items-start gap-2 text-[13px] font-medium">
+                  <Switch id={`pol-${p.key}`} checked={!!v[p.key]} aria-describedby={hintId} onCheckedChange={(c) => setV({ ...v, [p.key]: c })} className="mt-0.5" />
+                  <label htmlFor={`pol-${p.key}`}>{p.label}</label>
+                </div>
+              ) : p.kind === "multi" ? null : (
                 <label htmlFor={`pol-${p.key}`} className="text-[13px] font-medium">{p.label}</label>
               )}
               {p.kind === "int" && (
-                <Input id={`pol-${p.key}`} type="number" min={p.min} max={p.max} required value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value === "" ? "" : Number(e.target.value) })} className="h-8 w-28 text-[13px]" />
+                <Input id={`pol-${p.key}`} aria-describedby={hintId} type="number" min={p.min} max={p.max} required value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value === "" ? "" : Number(e.target.value) })} className="h-8 w-28 text-[13px]" />
               )}
               {p.kind === "time" && (
-                <Input id={`pol-${p.key}`} type="time" required value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} className="h-8 w-32 text-[13px]" />
+                <Input id={`pol-${p.key}`} aria-describedby={hintId} type="time" required value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} className="h-8 w-32 text-[13px]" />
               )}
               {(p.kind === "url" || p.kind === "domains" || p.kind === "emails") && (
-                <Input id={`pol-${p.key}`} type={p.kind === "url" ? "url" : "text"} maxLength={p.max} placeholder={p.saved ? "Saved and hidden: paste a new one to replace it" : p.key === "sharepoint_site" ? "https://contoso.sharepoint.com/sites/IT" : p.key === "teams_webhook_url" ? "https://…logic.azure.com/workflows/…" : p.kind === "url" ? "https://odin.example.com" : p.kind === "emails" ? "ceo@company.com, delivery@company.com" : "partner.com, vendor.ae"}
+                <Input id={`pol-${p.key}`} aria-describedby={hintId} type={p.kind === "url" ? "url" : "text"} maxLength={p.max} placeholder={p.saved ? "Saved and hidden: paste a new one to replace it" : p.key === "sharepoint_site" ? "https://contoso.sharepoint.com/sites/IT" : p.key === "teams_webhook_url" ? "https://…logic.azure.com/workflows/…" : p.kind === "url" ? "https://odin.example.com" : p.kind === "emails" ? "ceo@company.com, delivery@company.com" : "partner.com, vendor.ae"}
                   value={Array.isArray(v[p.key]) ? (v[p.key] as string[]).join(", ") : String(v[p.key] ?? "")} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} className="h-8 max-w-md text-[13px]" />
               )}
               {p.secret && p.saved && (
@@ -311,25 +328,26 @@ function PolicyForm({ area, title, hint, policies, templates, busy, send }: {
                   onClick={() => void send(`/settings/policies/${area}`, { [p.key]: "", clear: p.key }, `Remove the saved ${p.label}? Odin stops using it.`)}>Remove</Button>
               )}
               {p.kind === "text" && !p.multiline && (
-                <Input id={`pol-${p.key}`} required={!p.secret} maxLength={p.max} value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} className="h-8 max-w-sm text-[13px]"
+                <Input id={`pol-${p.key}`} aria-describedby={hintId} required={!p.secret} maxLength={p.max} value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} className="h-8 max-w-sm text-[13px]"
                   {...(p.secret ? { type: "password", autoComplete: "off", placeholder: p.saved ? "Saved and hidden: paste a new one to replace it" : "Paste the key" } : {})} />
               )}
               {p.kind === "text" && p.multiline && (
-                <textarea id={`pol-${p.key}`} rows={4} maxLength={p.max} value={String(v[p.key] ?? "")} onChange={(e) => setV({ ...v, [p.key]: e.target.value })}
+                <textarea id={`pol-${p.key}`} aria-describedby={hintId} rows={4} maxLength={p.max} value={String(v[p.key] ?? "")} onChange={(e) => setV({ ...v, [p.key]: e.target.value })}
                   className={cn(fieldArea, "max-w-2xl")} />
               )}
               {p.kind === "dates" && (
-                <textarea id={`pol-${p.key}`} rows={5} maxLength={p.max} value={String(v[p.key] ?? "")} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} spellCheck={false}
+                <textarea id={`pol-${p.key}`} aria-describedby={hintId} rows={5} maxLength={p.max} value={String(v[p.key] ?? "")} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} spellCheck={false}
                   placeholder={"2026-12-02 National Day\n2027-03-20 to 2027-03-22 Eid al-Fitr"} className={cn(fieldArea, "max-w-2xl")} />
               )}
               {p.kind === "choice" && (
-                <select id={`pol-${p.key}`} value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} className={cn(fieldAuto, "max-w-sm")}>
+                <select id={`pol-${p.key}`} aria-describedby={hintId} value={String(v[p.key])} onChange={(e) => setV({ ...v, [p.key]: e.target.value })} className={cn(fieldAuto, "max-w-sm")}>
                   {p.key === "default_template" && <option value="">First template ({templates[0]?.name ?? "none"})</option>}
                   {(p.choices ?? []).map((c) => <option key={c} value={c}>{optionLabel(p, c)}</option>)}
                 </select>
               )}
               {p.kind === "multi" && (
-                <fieldset className="flex flex-wrap gap-2" aria-label={p.label}>
+                <fieldset className="flex flex-wrap gap-2" aria-describedby={hintId}>
+                  <legend className="mb-1 text-[13px] font-medium">{p.label}</legend>
                   {(p.choices ?? []).map((c) => {
                     const list = (v[p.key] as string[]) ?? []
                     const on = list.includes(c)
@@ -342,14 +360,15 @@ function PolicyForm({ area, title, hint, policies, templates, busy, send }: {
                   })}
                 </fieldset>
               )}
-              {(p.hint || p.help) && (
-                <p className="text-[12px] text-muted-foreground wrap-anywhere">
+              {hasHint && (
+                <p id={hintId} className="text-[12px] text-muted-foreground wrap-anywhere">
                   {p.hint ?? p.help}{p.kind === "int" && p.min != null ? ` ${p.min}–${p.max}.` : ""}
                   {p.hint && p.help && <WhatIsThis label={p.label} text={p.help} />}
                 </p>
               )}
             </div>
-          ))}
+            )
+          })}
         </div>
         <div><Button type="submit" size="sm" loading={busy} disabled={!dirty}>Save</Button></div>
       </form>
@@ -377,7 +396,7 @@ function ApiTokens({ tokens, busy, send }: { tokens: SettingsData["api_tokens"];
           <Button type="submit" size="sm" loading={busy} disabled={!name.trim()}>Create token</Button>
         </form>
         {made && (
-          <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg bg-muted/60 p-3">
+          <div role="status" className="mt-3 grid grid-cols-1 gap-2 rounded-lg bg-muted/60 p-3">
             <input id="new-api-token" readOnly value={made} aria-label="New API token" onFocus={(e) => e.currentTarget.select()} className={cn(fieldAuto, "w-full font-mono text-[12px]")} />
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => void copyWithToast(made, "token").then((ok) => { setCopied(ok); if (!ok) document.getElementById("new-api-token")?.focus() })}>{copied ? "Copied" : "Copy the token"}</Button>
@@ -480,12 +499,12 @@ function Sso({ sso, busy, send }: { sso: SettingsData["sso"]; busy: boolean; sen
         <div className="grid grid-cols-1 max-w-md gap-2">
           <Field label="Application (client) ID"><Input value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value })} className="h-8 font-mono text-[13px]" /></Field>
           <Field label="Directory (tenant) ID"><Input value={f.tenant_id} onChange={(e) => setF({ ...f, tenant_id: e.target.value })} className="h-8 font-mono text-[13px]" /></Field>
-          <Field label="Client secret"><Input type="password" value={f.client_secret} onChange={(e) => setF({ ...f, client_secret: e.target.value })} placeholder={sso.has_secret ? "leave blank to keep the saved secret" : "paste the secret value"} className="h-8 text-[13px]" /></Field>
+          <Field label="Client secret"><Input type="password" autoComplete="new-password" value={f.client_secret} onChange={(e) => setF({ ...f, client_secret: e.target.value })} placeholder={sso.has_secret ? "leave blank to keep the saved secret" : "paste the secret value"} className="h-8 text-[13px]" /></Field>
         </div>
-        <label className="flex items-start gap-2 text-[13px]">
-          <Switch checked={enforced} onCheckedChange={setEnforced} disabled={!sso.configured} className="mt-1" />
-          <span>Staff must sign in with Microsoft <span className="block text-[12px] text-muted-foreground">The password form disappears. Accounts ticked "Password" on the Users page ({sso.password_admins} admin{sso.password_admins === 1 ? "" : "s"} now) keep an emergency form at /login/password; each use is recorded and the admins are told.</span></span>
-        </label>
+        <div className="flex items-start gap-2 text-[13px]">
+          <Switch id="sso-enforced" checked={enforced} onCheckedChange={setEnforced} disabled={!sso.configured} aria-describedby="sso-enforced-hint" className="mt-0.5" />
+          <span><label htmlFor="sso-enforced">Staff must sign in with Microsoft</label> <span id="sso-enforced-hint" className="block text-[12px] text-muted-foreground">The password form disappears. Accounts ticked "Password" on the Users page ({sso.password_admins} admin{sso.password_admins === 1 ? "" : "s"} now) keep an emergency form at /login/password; each use is recorded and the admins are told.</span></span>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" loading={busy} disabled={!ssoDirty}>Save</Button>
           {sso.configured && <a href="/auth/microsoft" className={buttonVariants({ size: "sm", variant: "outline" })}>Try Microsoft sign-in</a>}
@@ -510,15 +529,16 @@ function AddForm({ placeholder, label, button, busy, onSubmit }: { placeholder: 
 function Template({ t, onlyOne, busy, send, categories }: { t: SettingsData["templates"][number]; onlyOne: boolean; busy: boolean; send: Send; categories: string[] }) {
   const [name, setName] = useState(t.name)   // remounted by key when the saved name changes
   const base = `/settings/templates/${t.id}`
+  const trimmed = name.trim()
   return (
     <div className="border-b border-border pb-4 last:border-0 last:pb-0">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <form onSubmit={(e) => { e.preventDefault(); if (name.trim() && name !== t.name) void send(`${base}/rename`, { name }) }} className="flex min-w-0 flex-1 items-center gap-2">
+        <form onSubmit={(e) => { e.preventDefault(); if (trimmed && trimmed !== t.name) void send(`${base}/rename`, { name: trimmed }) }} className="flex min-w-0 flex-1 items-center gap-2">
           <Input value={name} onChange={(e) => setName(e.target.value)} aria-label={`Rename template ${t.name}`} maxLength={80} className="h-8 min-w-40 flex-1 text-[14px] font-semibold" />
-          {name !== t.name && <Button type="submit" size="sm" variant="outline" loading={busy}>Rename</Button>}
+          {trimmed && trimmed !== t.name && <Button type="submit" size="sm" variant="outline" loading={busy}>Rename</Button>}
         </form>
         <span className="whitespace-nowrap text-[12px] text-muted-foreground">{t.projects} rollout{t.projects === 1 ? "" : "s"}</span>
-        <button type="button" aria-disabled={busy || onlyOne || undefined} onClick={() => { if (!onlyOne) void send(`${base}/delete`, {}, `Delete template ${t.name}? Rollouts keep their own copies.`) }} aria-label={`Delete template ${t.name}`} className="text-muted-foreground hover:text-destructive aria-disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /></button>
+        <button type="button" aria-disabled={busy || onlyOne || undefined} onClick={() => { if (!onlyOne) void send(`${base}/delete`, {}, `Delete template ${t.name}? Rollouts keep their own copies.`) }} aria-label={`Delete template ${t.name}`} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive aria-disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /></button>
       </div>
       <StageListEditor key={stageRowsKey(t.stages)} rows={t.stages} busy={busy} send={send} label={t.name} categories={categories} templateId={t.id}
         paths={{ add: `${base}/stages/add`, rename: (s) => `${base}/stages/${s}/rename`, move: (s) => `${base}/stages/${s}/move`, remove: (s) => `${base}/stages/${s}/delete`, sla: `${base}/sla`, gates: `${base}/gates` }} />
@@ -532,12 +552,13 @@ function Template({ t, onlyOne, busy, send, categories }: { t: SettingsData["tem
 
 function AlertTypes({ data, busy, send }: { data: SettingsData; busy: boolean; send: Send }) {
   const [rows, setRows] = useState(data.alerts)   // remounted by key when saved values change
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   function submit(e: FormEvent) {
     e.preventDefault()
     // the route reads checkboxes as "on" and thresholds by name; absent means off
     const fields: Record<string, string> = {}
     for (const a of rows) {
-      if (a.threshold_days != null) fields[`threshold::${a.key}`] = String(a.threshold_days)
+      if (a.threshold_days != null) fields[`threshold::${a.key}`] = String(drafts[a.key] !== undefined && drafts[a.key] !== "" ? Number(drafts[a.key]) : a.threshold_days)
       fields[`severity::${a.key}`] = a.severity
       if (a.notify_email) fields[`notify_email::${a.key}`] = "on"
       if (a.notify_teams) fields[`notify_teams::${a.key}`] = "on"
@@ -546,6 +567,7 @@ function AlertTypes({ data, busy, send }: { data: SettingsData; busy: boolean; s
     void send("/settings/alerts", fields)
   }
   const set = (key: string, patch: Partial<SettingsData["alerts"][number]>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  const dirty = JSON.stringify(rows) !== JSON.stringify(data.alerts)
   return (
     <Panel title="Alert types" hint="In-app is the master switch; email and Teams (the channel post) also need their toggle under Settings › Notifications. Teams messages to each person follow the in-app column">
       <form onSubmit={submit}>
@@ -555,7 +577,11 @@ function AlertTypes({ data, busy, send }: { data: SettingsData; busy: boolean; s
             {rows.map((a) => (
               <tr key={a.key} className="border-t border-border">
                 <td className={td}>{a.title}</td>
-                <td className={td}>{a.threshold_days != null ? <Input type="number" min={0} value={a.threshold_days} onChange={(e) => set(a.key, { threshold_days: Number(e.target.value) })} aria-label={`Threshold days for ${a.title}`} className="h-7 w-16 text-[13px]" /> : <span className="text-muted-foreground">—</span>}</td>
+                <td className={td}>{a.threshold_days != null ? <Input type="number" min={0} required value={drafts[a.key] ?? String(a.threshold_days)} onChange={(e) => {
+                  const raw = e.target.value
+                  setDrafts((d) => ({ ...d, [a.key]: raw }))
+                  if (raw !== "" && Number.isFinite(Number(raw))) set(a.key, { threshold_days: Number(raw) })
+                }} onBlur={() => { if (drafts[a.key] === "") setDrafts((d) => { const n = { ...d }; delete n[a.key]; return n }) }} aria-label={`Threshold days for ${a.title}`} className="h-7 w-16 text-[13px]" /> : <span className="text-muted-foreground">—</span>}</td>
                 <td className={td}>
                   <select value={a.severity} onChange={(e) => set(a.key, { severity: e.target.value as typeof a.severity })} aria-label={`Severity for ${a.title}`} className={cn(fieldAuto, "h-7 text-[13px]")}>
                     <option value="critical">Critical</option><option value="warning">Warning</option><option value="info">Info</option>
@@ -568,7 +594,7 @@ function AlertTypes({ data, busy, send }: { data: SettingsData; busy: boolean; s
             ))}
           </tbody>
         </table></div>
-        <Button type="submit" size="sm" className="mt-3" loading={busy} disabled={JSON.stringify(rows) === JSON.stringify(data.alerts)}>Save alert settings</Button>
+        <Button type="submit" size="sm" className="mt-3" loading={busy} disabled={!dirty || Object.values(drafts).some((v) => v === "")}>Save alert settings</Button>
       </form>
     </Panel>
   )
@@ -576,8 +602,9 @@ function AlertTypes({ data, busy, send }: { data: SettingsData; busy: boolean; s
 
 function Microsoft({ data, busy, send, teamId, onTeam }: { data: SettingsData; busy: boolean; send: Send; teamId: string; onTeam: (id: string) => void }) {
   const m = data.m365
+  const initialApp = () => ({ client_id: m.azure_app.client_id ?? "", tenant_id: m.azure_app.tenant_id ?? "", client_secret: "" })
   const [editing, setEditing] = useState(!m.oauth_client_configured)
-  const [app, setApp] = useState({ client_id: m.azure_app.client_id ?? "", tenant_id: m.azure_app.tenant_id ?? "", client_secret: "" })
+  const [app, setApp] = useState(initialApp)
   const [channelId, setChannelId] = useState(m.channel_id ?? "")   // remounted by key when the app registration changes
   return (
     <Panel title="Microsoft 365" hint="mail, Teams and OneDrive through one Azure app">
@@ -590,10 +617,10 @@ function Microsoft({ data, busy, send, teamId, onTeam }: { data: SettingsData; b
           {!m.oauth_client_configured && <p className="text-[13px] text-muted-foreground">Enter the details of the app registration made once in the Azure portal (Microsoft Entra ID › App registrations): its tenant ID, client ID and a client secret.</p>}
           <Field label="Application (client) ID"><Input value={app.client_id} onChange={(e) => setApp({ ...app, client_id: e.target.value })} required className="h-8 font-mono text-[13px]" /></Field>
           <Field label="Directory (tenant) ID"><Input value={app.tenant_id} onChange={(e) => setApp({ ...app, tenant_id: e.target.value })} required className="h-8 font-mono text-[13px]" /></Field>
-          <Field label="Client secret"><Input type="password" value={app.client_secret} onChange={(e) => setApp({ ...app, client_secret: e.target.value })} required={!m.azure_app.has_secret} placeholder={m.azure_app.has_secret ? "leave blank to keep the saved secret" : "paste the secret value, not its ID"} className="h-8 text-[13px]" /></Field>
+          <Field label="Client secret"><Input type="password" autoComplete="new-password" value={app.client_secret} onChange={(e) => setApp({ ...app, client_secret: e.target.value })} required={!m.azure_app.has_secret} placeholder={m.azure_app.has_secret ? "leave blank to keep the saved secret" : "paste the secret value, not its ID"} className="h-8 text-[13px]" /></Field>
           <div className="flex gap-2">
             <Button type="submit" size="sm" loading={busy} disabled={!app.client_id || !app.tenant_id || (app.client_id === (m.azure_app.client_id ?? "") && app.tenant_id === (m.azure_app.tenant_id ?? "") && !app.client_secret)}>Save</Button>
-            {m.oauth_client_configured && <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>}
+            {m.oauth_client_configured && <Button type="button" size="sm" variant="ghost" onClick={() => { setApp(initialApp()); setEditing(false) }}>Cancel</Button>}
             {m.oauth_client_configured && <Button type="button" size="sm" variant="ghost" className={cn("ml-auto", danger)} disabled={busy} onClick={() => send("/settings/azure-app/clear", {}, "Clear Azure credentials and disconnect Microsoft 365?")}>Clear & disconnect</Button>}
           </div>
         </form>

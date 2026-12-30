@@ -5,7 +5,7 @@ import { dismissToast, holdToast, releaseToast, useToasts } from "@/lib/toast"
 export function Toaster() {
   const items = useToasts()
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4 print:hidden">
       {items.map((t) => (
         <div key={t.id} role={t.tone === "bad" ? "alert" : "status"} aria-live={t.tone === "bad" ? "assertive" : "polite"}
           onMouseEnter={() => holdToast(t.id)} onMouseLeave={() => releaseToast(t.id)} onFocus={() => holdToast(t.id)}

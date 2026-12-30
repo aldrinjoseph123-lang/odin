@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { Segmented } from "@/components/Segmented"
 import { fieldAuto } from "@/lib/ui"
 import { Button } from "@/components/ui/button"
-import { Eraser } from "lucide-react"
+import { Eraser, Undo2 } from "lucide-react"
 import type { Signature } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -23,9 +23,15 @@ export function SignatureView({ sig, className }: { sig: Signature | null; class
 
 export function SignaturePad({ value, onChange, typedDefault }: { value: Signature | null; onChange: (s: Signature | null) => void; typedDefault: string }) {
   const [mode, setMode] = useState<"draw" | "type">(value?.kind === "typed" ? "type" : "draw")
-  const strokes = value?.kind === "drawn" ? value.strokes : []
+  const [drawn, setDrawn] = useState<number[][][]>(value?.kind === "drawn" ? value.strokes : [])
+  const [typed, setTyped] = useState<string>(value?.kind === "typed" ? value.text : typedDefault)
+  const strokes = value?.kind === "drawn" ? value.strokes : drawn
   const strokesRef = useRef(strokes)
-  useEffect(() => { strokesRef.current = value?.kind === "drawn" ? value.strokes : [] }, [value])
+  useEffect(() => {
+    if (value?.kind === "drawn") { strokesRef.current = value.strokes; setDrawn(value.strokes) }
+    else if (value?.kind === "typed") setTyped(value.text)
+    else if (mode === "draw") { strokesRef.current = []; setDrawn([]) }
+  }, [value, mode])
   const drawing = useRef(false)
   const svg = useRef<SVGSVGElement>(null)
   const point = (e: PointerEvent) => {
@@ -33,10 +39,12 @@ export function SignaturePad({ value, onChange, typedDefault }: { value: Signatu
     return [Math.round(((e.clientX - r.left) / r.width) * W), Math.round(((e.clientY - r.top) / r.height) * H)]
   }
   const down = (e: PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     drawing.current = true
     const next = [...strokesRef.current, [point(e)]]
     strokesRef.current = next
+    setDrawn(next)
     onChange({ kind: "drawn", strokes: next })
   }
   const move = (e: PointerEvent<SVGSVGElement>) => {
@@ -45,14 +53,30 @@ export function SignaturePad({ value, onChange, typedDefault }: { value: Signatu
     const last = cur[cur.length - 1]
     const next = [...cur.slice(0, -1), [...last, point(e)]]
     strokesRef.current = next
+    setDrawn(next)
     onChange({ kind: "drawn", strokes: next })
   }
-  const setKind = (m: "draw" | "type") => { setMode(m); onChange(m === "type" ? { kind: "typed", text: typedDefault } : null) }
+  const undo = () => {
+    const next = strokesRef.current.slice(0, -1)
+    strokesRef.current = next
+    setDrawn(next)
+    onChange(next.length ? { kind: "drawn", strokes: next } : null)
+  }
+  const setKind = (m: "draw" | "type") => {
+    setMode(m)
+    if (m === "type") onChange(typed.trim() ? { kind: "typed", text: typed } : null)
+    else onChange(drawn.length ? { kind: "drawn", strokes: drawn } : null)
+  }
   return (
     <div>
       <div className="mb-2 flex items-center gap-2">
         <Segmented label="How to sign" value={mode} onChange={setKind} options={[{ value: "draw", label: "Draw" }, { value: "type", label: "Type" }]} />
-        {mode === "draw" && strokes.length > 0 && <Button type="button" size="sm" variant="ghost" onClick={() => onChange(null)} className="ml-auto text-muted-foreground"><Eraser className="h-3.5 w-3.5" /> Clear</Button>}
+        {mode === "draw" && strokes.length > 0 && (
+          <div className="ml-auto flex items-center gap-1">
+            <Button type="button" size="sm" variant="ghost" onClick={undo} className="text-muted-foreground"><Undo2 className="h-3.5 w-3.5" /> Undo</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => { strokesRef.current = []; setDrawn([]); onChange(null) }} className="text-muted-foreground"><Eraser className="h-3.5 w-3.5" /> Clear</Button>
+          </div>
+        )}
       </div>
       {mode === "draw" ? (
         <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drawing.current = false }} onPointerCancel={() => { drawing.current = false }}

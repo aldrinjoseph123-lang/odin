@@ -120,7 +120,7 @@ export default function MyWork({ user }: { user: User }) {
       <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section className="panel p-4" aria-label="My tasks">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <h2 className="text-[14px] font-semibold">Tasks <span className="font-normal text-muted-foreground">{d.tasks.length} open, most urgent first</span></h2>
+            <h2 className="text-[14px] font-semibold">Tasks <span className="font-normal text-muted-foreground">{groups.reduce((n, g) => n + g.tasks.length, 0)} open{project ? " here" : ""}, most urgent first</span></h2>
             {d.projects.length > 1 && (
               <select value={project ?? ""} onChange={(e) => setProject(e.target.value ? Number(e.target.value) : null)} aria-label="Only this rollout" className={cn(filterSelect, "ml-auto")}>
                 <option value="">Every rollout</option>
@@ -141,8 +141,8 @@ export default function MyWork({ user }: { user: User }) {
                     <li key={t.id} className="flex items-center gap-3 py-2">
                       <button type="button" disabled={held} aria-disabled={busyIds.has(t.id) || undefined} onClick={() => tick(t)} aria-label={`Complete ${t.title}`}
                         title={t.blocked_by?.length ? `Waits on ${t.blocked_by.map((x) => x.title).join(", ")}` : undefined}
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-control bg-background hover:border-foreground disabled:cursor-default disabled:opacity-50 aria-disabled:opacity-50">
-                        {busyIds.has(t.id) && <Check className="h-3 w-3 text-muted-foreground" />}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-control bg-background hover:border-foreground disabled:cursor-default disabled:opacity-50 aria-disabled:opacity-50">
+                        {busyIds.has(t.id) && <Check className="h-3.5 w-3.5 text-muted-foreground" />}
                       </button>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium" title={t.title}>{t.title}</span>

@@ -36,7 +36,7 @@ export default function Automations(_props: { user: User }) {
     <div className="grid gap-4 px-5 pb-6 pt-4">
       <PageHeader title="Automations"
         lede="When something happens on a rollout and every condition holds, Odin does the actions. Rules reach staff and Teams only, never the customer, and never move a stage."
-        actions={<Button size="sm" disabled={full || editing === "new"} onClick={() => setEditing("new")}>New rule</Button>} />
+        actions={<Button size="sm" disabled={full || editing === "new"} aria-describedby={full ? "rules-full-note" : undefined} onClick={() => setEditing("new")}>New rule</Button>} />
       {editing === "new" && (
         <Panel title="New rule">
           <RuleEditor data={d} start={BLANK_RULE} busy={busy} onCancel={done}
@@ -59,7 +59,7 @@ export default function Automations(_props: { user: User }) {
             ))}
           </ul>
         )}
-        {full && <p className="mt-2 text-[12px] text-muted-foreground">That is the most this workspace allows (Settings › Rollouts & workflow › Most automations).</p>}
+        {full && <p id="rules-full-note" className="mt-2 text-[12px] text-muted-foreground">That is the most this workspace allows (Settings › Rollouts & workflow › Most automations).</p>}
         {note && <Notice bad={note.bad} className="mt-2">{note.text}</Notice>}
       </Panel>
       {shown && <RunLog key={`${shown.id}:${shown.runs}`} rule={shown} keepDays={d.keep_days} />}
@@ -74,13 +74,13 @@ function RuleRow({ r, summary, busy, logOpen, onEdit, onLog, onPause, onDelete }
     <div className="grid gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn("font-medium", r.paused && "text-muted-foreground")}>{r.name}</span>
-        {r.paused ? <Tag kind="warn">Paused</Tag> : <Tag kind="role">Active</Tag>}
+        {r.paused ? <Tag kind="warn">Paused</Tag> : <Tag kind="ok">Active</Tag>}
         <span className="text-[12px] text-muted-foreground">
           {r.last_run ? <>ran {r.runs} {r.runs === 1 ? "time" : "times"}, last <Ago iso={r.last_run.at} />{!r.last_run.ok && " (an action failed)"}</> : "not run yet"}
         </span>
         <span className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="outline" aria-pressed={logOpen} onClick={onLog}>Run log</Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={onPause}>{r.paused ? "Resume" : "Pause"}</Button>
+          <Button size="sm" variant="outline" aria-pressed={logOpen} aria-label={`Run log for ${r.name}`} onClick={onLog}>Run log</Button>
+          <Button size="sm" variant="outline" disabled={busy} aria-label={`${r.paused ? "Resume" : "Pause"} ${r.name}`} onClick={onPause}>{r.paused ? "Resume" : "Pause"}</Button>
           <Button size="sm" variant="outline" aria-label={`Edit ${r.name}`} onClick={onEdit}>Edit</Button>
           <Button size="sm" variant="outline" className={danger} disabled={busy} aria-label={`Delete ${r.name}`} onClick={onDelete}>Delete</Button>
         </span>

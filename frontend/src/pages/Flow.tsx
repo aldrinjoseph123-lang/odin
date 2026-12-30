@@ -209,7 +209,7 @@ function StageTasks({ d, stage, done, reload, onError, quiet = false }: { d: Flo
                 <button type="button" aria-disabled={busy || undefined} onClick={async () => {
                   // a deleted task comes back with Undo: the same title, person, date and stage, and the tasks that waited on it wait again
                   const blocks = d.tasks.filter((x) => x.waits_on?.includes(t.id)).map((x) => x.id)
-                  if (await run(() => deleteTask(d.id, t.id), undefined, i)) toast(`Deleted ${t.title}`, { action: { label: "Undo", run: () => void run(() => addTask(d.id, { title: t.title, stage: t.stage, assignee_id: t.assignee_id, due_date: t.due_date, done: t.done, done_at: t.done_at, waits_on: t.waits_on, blocks, estimate_hours: t.estimate_hours, recurrence: t.recurrence, recur_until: t.recur_until, kind: t.kind, ask_category: t.ask_category, questions: t.questions }), `${t.title} is back`) } })
+                  if (await run(() => deleteTask(d.id, t.id), undefined, i)) toast(`Deleted ${t.title}`, { action: { label: "Undo", run: () => { void addTask(d.id, { title: t.title, stage: t.stage, assignee_id: t.assignee_id, due_date: t.due_date, done: t.done, done_at: t.done_at, waits_on: t.waits_on, blocks, estimate_hours: t.estimate_hours, recurrence: t.recurrence, recur_until: t.recur_until, kind: t.kind, ask_category: t.ask_category, questions: t.questions }).then(async () => { toast(`${t.title} is back`); await reload() }, (e) => toast(e instanceof ApiError ? e.message : "Could not undo delete", { tone: "bad" })) } } })
                 }} aria-label={`Delete ${t.title}`}
                   className="relative hidden shrink-0 text-muted-foreground before:absolute before:-inset-[5px] before:content-[''] hover:text-destructive group-hover:block group-focus-within:block [@media(hover:none)]:block"><Trash2 className="h-3.5 w-3.5" /></button>
               )}
@@ -223,7 +223,7 @@ function StageTasks({ d, stage, done, reload, onError, quiet = false }: { d: Flo
         <TaskForm d={d} label={`New task in ${stage}`} submitLabel="Add task" busy={busy} init={{ title: "", assignee: "", due: "", waits: [], hours: "", kind: "task", category: d.doc_categories?.[0] ?? "", questions: [] }} onCancel={() => { setAdding(false); focusSoon(() => addButton.current) }}
           onSave={(v) => run(() => addTask(d.id, { stage, ...fields(v) }), `Task added to ${stage}`)} />
       ) : (
-        <button ref={addButton} type="button" onClick={() => setAdding(true)} aria-label={`Add a task to ${stage}`} className={cn("mt-1 flex items-center gap-1 text-[12px] text-muted-foreground hover:text-primary-text", quiet && "opacity-0 transition-opacity focus:opacity-100 group-hover/node:opacity-100")}>
+        <button ref={addButton} type="button" onClick={() => setAdding(true)} aria-label={`Add a task to ${stage}`} className={cn("mt-1 flex items-center gap-1 text-[12px] text-muted-foreground hover:text-primary-text", quiet && "opacity-0 transition-opacity focus:opacity-100 group-hover/node:opacity-100 [@media(hover:none)]:opacity-100")}>
           <Plus className="h-3 w-3" /> Task
         </button>
       ))}
@@ -375,6 +375,8 @@ function RolloutList({ data, me, partner, selectedId, onSelect, filter, stage, s
   // One tab stop for the whole list; ↑/↓ or j/k move between rows, Enter opens.
   function onKeys(e: KeyboardEvent<HTMLUListElement>) {
     if (e.ctrlKey || e.metaKey || e.altKey) return   // Ctrl/⌘ K and L belong to the app and the browser (review P3-37)
+    const t = e.target as HTMLElement | null
+    if (!t || !e.currentTarget.contains(t) || t.closest("input, textarea, select, dialog, [role=dialog], [contenteditable=true]")) return
     // → or l: from the list into the open rollout's actions (the rail), without a Tab marathon
     if ((e.key === "ArrowRight" || e.key === "l") && selectedId != null) {
       const first = document.querySelector<HTMLElement>("[data-rail] button:not(:disabled), [data-rail] a, [data-rail] input")
@@ -634,7 +636,7 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
           {next ? (
             <>
               <div className="flex items-start gap-2">
-                {(d.can_edit || next.assignee_id === d.me) && (!nextWaits || d.can_override) && (
+                {(d.can_edit || (next.assignee_id === d.me && (next.kind ?? "task") === "task")) && (!nextWaits || d.can_override) && (
                   <button type="button" aria-disabled={busy || undefined} onClick={() => void tickNext()} aria-label={`Complete ${next.title}`} title="Mark done"
                     className="relative mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border border-control bg-background before:absolute before:-inset-[5px] before:content-[''] hover:border-foreground" />
                 )}
@@ -761,8 +763,7 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
         {showAll && flowWidth > 0 && d.stages.length * NODE > flowWidth + 12 && (
           <button type="button" onClick={() => setShowAll(false)} className="mt-1 text-[12px] text-muted-foreground hover:text-foreground">Fold stages to fit</button>
         )}
-        {/* one place for errors: the Advance section shows its own when it is on screen */}
-        {err && !(d.can_move && d.next_stage) && <Notice bad className="mt-2">{err}</Notice>}
+        {err && <Notice bad className="mt-2">{err}</Notice>}
 
         {/* the project page draws the full plan chart below; the strip is the flow pane's short version */}
         {!standalone && <TimeStrip d={d} />}
@@ -849,7 +850,7 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
             <H className="mb-2 text-[12px] font-semibold text-nav-fg">Recent</H>
             <ul className="grid grid-cols-1 min-w-0 gap-2">
               {d.recent_notes.map((n, i) => (
-                <li key={i} className="min-w-0 text-[13px]"><span className="font-medium">{n.author}</span> <span className="text-muted-foreground">· {n.stage} · <Ago iso={n.created_at} /></span><div className="truncate text-nav-fg">{n.note}</div></li>
+                <li key={i} className="min-w-0 text-[13px]"><span className="font-medium">{n.author}</span> <span className="text-muted-foreground">· {n.stage} · <Ago iso={n.created_at} /></span><div className="truncate text-nav-fg" title={n.note}>{n.note}</div></li>
               ))}
             </ul>
           </section>
@@ -930,7 +931,9 @@ export default function Flow({ user }: { user: User }) {
   }, [load])
   // Only after a click. On load the list must open at the top, where the
   // stuck rows are — scrolling to a deep-linked row would hide them.
+  const firstSelected = useRef(true)
   useEffect(() => {
+    if (firstSelected.current) { firstSelected.current = false; return }
     // after the split opens, so the row lands inside the shrunken list (phones especially)
     const t = setTimeout(() => document.querySelector('main [aria-current="true"]')?.scrollIntoView({ block: "nearest" }), 60)
     return () => clearTimeout(t)
@@ -963,7 +966,7 @@ export default function Flow({ user }: { user: User }) {
     if (selectedId == null) return
     const onKey = (e: globalThis.KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (e.key !== "Escape" || e.defaultPrevented || t.closest("input, textarea, select, dialog, [role=dialog], [role=menu], [role=listbox], [aria-haspopup][aria-expanded=true]")) return
+      if (e.key !== "Escape" || e.defaultPrevented || t.closest("input, textarea, select, dialog, [role=dialog], [role=menu], [role=listbox], [role=combobox], [data-slot=popover-content], [aria-haspopup][aria-expanded=true]")) return
       close()
     }
     window.addEventListener("keydown", onKey)

@@ -29,7 +29,7 @@ export function TitleTips() {
         const fresh = tipText(el)
         if (!fresh) return
         const r = el.getBoundingClientRect()
-        const below = r.top < 48
+        const below = r.top < 96
         const pad = Math.min(128, Math.floor(window.innerWidth / 2))
         setTip({ text: fresh, x: Math.min(Math.max(r.left + r.width / 2, pad), window.innerWidth - pad), y: below ? r.bottom + 8 : r.top - 8, below })
       }, delay)
@@ -67,7 +67,7 @@ export function TitleTips() {
   if (!tip) return null
   return (
     // the transparent bridge over the 8 px gap keeps the bubble while the pointer crosses to it
-    <div ref={box} role="tooltip" className={cn("fixed z-[110] max-w-60 rounded-md bg-foreground px-2 py-1 text-[12px] leading-snug text-background shadow-pop animate-in fade-in duration-100 before:absolute before:inset-x-0 before:h-2 before:content-['']", tip.below ? "before:-top-2" : "before:-bottom-2")}
+    <div ref={box} role="tooltip" className={cn("fixed z-[110] max-w-60 wrap-anywhere rounded-md bg-foreground px-2 py-1 text-[12px] leading-snug text-background shadow-pop animate-in fade-in duration-100 before:absolute before:inset-x-0 before:h-2 before:content-['']", tip.below ? "before:-top-2" : "before:-bottom-2")}
       style={{ left: tip.x, top: tip.y, transform: `translate(-50%, ${tip.below ? "0" : "-100%"})` }}>
       {tip.text}
     </div>

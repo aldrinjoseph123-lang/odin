@@ -110,13 +110,13 @@ export default function ReportAll({ user }: { user: User }) {
         </div>
         <span className="ml-auto flex gap-2 print:hidden">
           {internal && <TemplatePicker kind="portfolio" value={template} onChange={setTemplate} />}
-          {internal && <a href={`/reports/all.pdf${template ? `?template=${template}` : ""}`} target="_blank" rel="noreferrer" className={pill}><Download className="h-3.5 w-3.5" /> PDF</a>}
-          <button type="button" onClick={() => window.print()} className={pill}><Printer className="h-3.5 w-3.5" /> Print</button>
+          {internal && <a href={`/reports/all.pdf${template ? `?template=${template}` : ""}`} target="_blank" rel="noreferrer" className={pill}><Download className="h-3.5 w-3.5" aria-hidden /> PDF<span className="sr-only"> (opens in a new tab)</span></a>}
+          <button type="button" onClick={() => window.print()} className={pill}><Printer className="h-3.5 w-3.5" aria-hidden /> Print</button>
         </span>
       </header>
 
       <div className={cn("mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)]", hide("health"))}>
-        <section className="panel p-4 print:shadow-none" aria-label="Health">
+        <section className="panel break-inside-avoid p-4 print:shadow-none" aria-label="Health">
           <div className="text-[12px] text-muted-foreground">Health</div>
           <div className="mt-2 flex h-3 gap-1 overflow-hidden rounded-full bg-muted" role="img" aria-label={RAGS.filter((g) => s.health[g]).map((g) => `${s.health[g]} ${WORD[g].toLowerCase()}`).join(", ") || "no rollouts"}>
             {RAGS.map((g) => s.health[g] ? <span key={g} className={SOLID[g]} style={{ flexGrow: s.health[g] }} /> : null)}
@@ -169,7 +169,7 @@ export default function ReportAll({ user }: { user: User }) {
               <span key="n"><Link to={`/projects/${r.id}`} className="font-medium hover:underline">{r.name}</Link><span className="block text-[12px] text-muted-foreground">{r.client}</span></span>,
               <RagPill key="h" rag={r.rag} className="whitespace-nowrap" />,
               <span key="s" className="whitespace-nowrap">{r.stage_number}/{r.stage_count} · {r.stage}</span>,
-              <span key="p" className="flex items-center gap-2"><span className="h-1.5 w-12 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-nav-fg/60" style={{ width: `${r.pct_complete}%` }} /></span><span className="tabular-nums">{r.pct_complete}%</span></span>,
+              <span key="p" className="flex items-center gap-2"><span className="h-1.5 w-12 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-nav-fg/60" style={{ width: `${r.pct_complete}%` }} /></span><span className="tabular-nums">{r.pct_complete}%</span></span>,
               <span key="f" className="whitespace-nowrap">{fmtDate(r.forecast)}{r.vs_target_days != null && r.vs_target_days > 0 && <span className={cn("block text-[12px]", forecastTone(r.vs_target_days, r.target_end_date, d.today) === "bad" ? "text-bad" : "text-warn")}>{r.vs_target_days} d after target</span>}</span>,
               <span key="t" className="whitespace-nowrap">{fmtDate(r.target_end_date)}</span>,
               // the next open milestone and any that passed unreached (the customer's cut counts only those marked for them)

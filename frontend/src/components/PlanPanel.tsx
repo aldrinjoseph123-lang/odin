@@ -171,14 +171,22 @@ export function PlanPanel({ projectId, onSaved, refresh = 0 }: { projectId: numb
         </div>
       )}
 
-      <Dialog open={rebase !== null} onOpenChange={(o) => { if (!o) setRebase(null) }}>
+      <Dialog open={rebase !== null} onOpenChange={(o) => { if (!o && !busy) { setRebase(null); setNotice((n) => (n?.bad ? null : n)) } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Re-baseline the plan</DialogTitle><DialogDescription>The current plan becomes what the rollout is measured against from now on. The old baseline stays in the log.</DialogDescription></DialogHeader>
-          <Field label="Why"><Input autoFocus value={rebase ?? ""} onChange={(e) => setRebase(e.target.value)} maxLength={300} placeholder="Scope change agreed with the customer on 3 Oct" /></Field>
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setRebase(null)}>Cancel</Button>
-            <Button size="sm" loading={busy} disabled={!rebase?.trim()} onClick={() => { const why = rebase!.trim(); void run(async () => { await rebaseline(projectId, why); setRebase(null); return "The current plan is the new baseline." }) }}>Re-baseline</Button>
-          </div>
+          <form className="grid grid-cols-1 gap-3" onSubmit={(e) => {
+            e.preventDefault()
+            const why = rebase?.trim()
+            if (!why || busy) return
+            void run(async () => { await rebaseline(projectId, why); setRebase(null); return "The current plan is the new baseline." })
+          }}>
+            <Field label="Why"><Input autoFocus value={rebase ?? ""} onChange={(e) => setRebase(e.target.value)} maxLength={300} placeholder="Scope change agreed with the customer on 3 Oct" /></Field>
+            {notice?.bad && <Notice bad>{notice.text}</Notice>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setRebase(null)}>Cancel</Button>
+              <Button type="submit" size="sm" loading={busy} disabled={!rebase?.trim()}>Re-baseline</Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import { askConfirm } from "@/lib/confirm"
 import { STATE } from "@/lib/state"
-import { dayOf, deltaText, fmtDate, sinceLine, lateBy, monthName, monthTicks, shortDay, timelineDomain, weekday } from "@/lib/format"
+import { dayOf, deltaText, fmtDate, fmtWhen, sinceLine, lateBy, monthName, monthTicks, shortDay, timelineDomain, weekday } from "@/lib/format"
 import { addDays } from "@/lib/plan"
 import { configure, GRID_CLASS, keyOf, move, newUid, pack, pctChange, remove, reorder, resize, SPAN_CLASS, splitWindow, type LayoutItem, type Width } from "@/lib/dashboard"
 import { useMedia, useWidth } from "@/lib/useMeasure"
@@ -65,13 +65,13 @@ function Widget({ title, sub, action, onExpand, children }: { title: string; sub
 const Quiet = ({ children }: { children: ReactNode }) => <p className="max-w-prose py-2 text-[13px] text-muted-foreground">{children}</p>
 
 // Thin horizontal bars for a ranked list: label, bar, count.
-function Bars({ rows, link }: { rows: Aggregate; link?: (key: string) => string }) {
+function Bars({ rows, link }: { rows: (Aggregate[number] & { id?: number })[]; link?: (row: Aggregate[number] & { id?: number }) => string }) {
   const peak = Math.max(0, ...rows.map((r) => r.count))
   return (
     <ul className="grid grid-cols-1 gap-2 text-[13px]">
       {rows.map((r) => (
-        <li key={r.key} className="flex items-center gap-3">
-          {link ? <Link to={link(r.key)} className="w-32 truncate text-[13px] hover:underline">{r.key}</Link> : <span className="w-32 truncate text-[13px]">{r.key}</span>}
+        <li key={r.id ?? r.key} className="flex items-center gap-3">
+          {link ? <Link to={link(r)} className="w-32 truncate text-[13px] hover:underline">{r.key}</Link> : <span className="w-32 truncate text-[13px]">{r.key}</span>}
           <span className="h-2 flex-1 rounded-full bg-muted"><span className="block h-2 rounded-full bg-nav-fg" style={{ width: `${peak ? (r.count / peak) * 100 : 0}%` }} /></span>
           <span className="w-6 text-right tabular-nums">{r.count}</span>
         </li>
@@ -184,7 +184,7 @@ function Timeline({ rows, today, s, onExpand, large }: { rows: D["timeline"]; to
   return (
     <Widget title="Timeline" sub="start to target; grey is the share of stages done, red hatching is time past the target, a diamond is a milestone" action={<Link to="/board" className={pill}>Open the flow</Link>} onExpand={onExpand}>
       {shown.length === 0 ? <Quiet>No active rollouts{s.show === "attention" ? " need attention" : ""}.</Quiet> : (
-        <div className="grid grid-cols-[minmax(160px,256px)_minmax(0,1fr)_auto] gap-x-3 overflow-x-clip text-[13px]">
+        <div className="grid grid-cols-[minmax(112px,1fr)_minmax(100px,1.2fr)_auto] gap-x-2 overflow-x-auto text-[13px] sm:grid-cols-[minmax(160px,256px)_minmax(0,1fr)_auto] sm:gap-x-3">
           <span />
           <div ref={measure} className={cn("relative text-[11px] text-muted-foreground", crowded ? "h-9" : "h-5")}>
             {months.map((tk) => <span key={tk.t} className="absolute top-0 -translate-x-1/2" style={{ left: pct(tk.t) }}>{tk.label}</span>)}
@@ -385,7 +385,7 @@ function Team({ t, s, onExpand, large }: { t: D["team"]; s: S; onExpand?: () => 
   return (
     <Widget title="Team" sub="rollouts and open work per person" action={<Link to="/people" className={pill}>People</Link>} onExpand={onExpand}>
       {s.chart === "bar" ? (
-        people.length === 0 ? <Quiet>No open tasks are assigned.</Quiet> : <Bars rows={people.map((m) => ({ key: m.name, count: m.open }))} link={(k) => `/people/${t.people.find((m) => m.name === k)?.id ?? ""}`} />
+        people.length === 0 ? <Quiet>No open tasks are assigned.</Quiet> : <Bars rows={people.map((m) => ({ id: m.id, key: m.name, count: m.open }))} link={(r) => `/people/${r.id ?? ""}`} />
       ) : (
         <ul className="divide-y divide-border text-[13px]">
           {people.map((m) => (
@@ -432,13 +432,13 @@ function StageFlow({ rows, link }: { rows: D["stages"]; link: (k: string) => str
   return (
     <ol className="text-[13px]">
       {rows.map((r, i) => (
-        <li key={r.stage} className="relative flex items-center gap-3 py-1 pl-6">
+        <li key={r.stage} className="relative flex flex-wrap items-center gap-x-2 gap-y-1 py-1 pl-6 sm:flex-nowrap sm:gap-3">
           {i < rows.length - 1 && <span className="absolute left-[7px] top-1/2 h-full w-[1.5px] bg-input" aria-hidden />}
           <span className={cn("absolute left-0 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border-[1.5px] bg-card", r.late ? "border-bad-line" : r.warn ? "border-warn-line" : "border-input")} aria-hidden />
-          <Link to={link(r.stage)} className="w-32 shrink-0 truncate hover:underline" title={r.stage}>{r.stage}</Link>
-          <span className="h-2 flex-1 rounded-full bg-muted"><span className="block h-2 rounded-full bg-nav-fg/60" style={{ width: `${(r.count / peak) * 100}%` }} /></span>
+          <Link to={link(r.stage)} className="w-24 shrink-0 truncate hover:underline sm:w-32" title={r.stage}>{r.stage}</Link>
+          <span className="h-2 min-w-12 flex-1 rounded-full bg-muted"><span className="block h-2 rounded-full bg-nav-fg/60" style={{ width: `${(r.count / peak) * 100}%` }} /></span>
           <span className="w-6 text-right font-medium tabular-nums">{r.count}<span className="sr-only"> rollouts</span></span>
-          <span className="w-36 shrink-0 text-[12px]">{r.late > 0 && <span className="font-medium text-bad">{r.late} off track</span>}{r.late > 0 && r.warn > 0 && <span className="text-muted-foreground"> · </span>}{r.warn > 0 && <span className="text-warn">{r.warn} at risk</span>}</span>
+          <span className="w-full shrink-0 text-[12px] sm:w-36">{r.late > 0 && <span className="font-medium text-bad">{r.late} off track</span>}{r.late > 0 && r.warn > 0 && <span className="text-muted-foreground"> · </span>}{r.warn > 0 && <span className="text-warn">{r.warn} at risk</span>}</span>
         </li>
       ))}
     </ol>
@@ -451,7 +451,7 @@ function Stages({ rows, s, onExpand, large }: { rows: D["stages"]; s: S; onExpan
   const agg = rows.map((r) => ({ key: r.stage, count: r.count }))
   return (
     <Widget title="Rollouts per stage" sub={`${total} active`} onExpand={onExpand}>
-      {total === 0 ? <Quiet>No active rollouts.</Quiet> : s.chart === "bar" ? <Bars rows={agg} link={link} /> : s.chart === "donut" ? <Donut rows={agg} total={total} unit="active" link={link} large={large} /> : <StageFlow rows={rows} link={link} />}
+      {total === 0 ? <Quiet>No active rollouts.</Quiet> : s.chart === "bar" ? <Bars rows={agg} link={(r) => link(r.key)} /> : s.chart === "donut" ? <Donut rows={agg} total={total} unit="active" link={link} large={large} /> : <StageFlow rows={rows} link={link} />}
     </Widget>
   )
 }
@@ -617,7 +617,7 @@ function Custom({ agg, s, onExpand, large }: { agg: D["aggregates"]; s: S; onExp
         ) : chart === "pie" ? <Donut rows={rows} total={total} unit={unit} link={link} large={large} />
         : chart === "list" ? (
           <ul className="divide-y divide-border text-[13px]">{rows.map((r) => <li key={r.key} className="flex items-center justify-between gap-3 py-2"><span className="truncate">{r.key}</span><span className="tabular-nums font-medium">{r.count}</span></li>)}</ul>
-        ) : <Bars rows={rows} link={link} />}
+        )        : <Bars rows={rows} link={link ? (r) => link(r.key) : undefined} />}
     </Widget>
   )
 }
@@ -633,9 +633,9 @@ function tableFor(item: LayoutItem, d: D): Table | null {
     case "team": return { columns: ["Person", "Role", "Rollouts", "Open", "Late"], rows: d.team.people.map((m) => [m.name, m.role, m.projects, m.open, m.late]) }
     case "workload": return { columns: ["Person", "Capacity", ...d.workload.weeks.map((w, i) => weekLabel(w, i))], rows: d.workload.people.map((p) => [p.name, hrs(p.capacity), ...p.weeks.map((c) => `${hrs(c.hours)} (${c.pct} %)`)]) }
     case "stages": return { columns: ["Stage", "Rollouts", "Off track", "At risk"], rows: d.stages.map((s) => [s.stage, s.count, s.late, s.warn]) }
-    case "activity": return { columns: ["When", "Who", "Rollout", "What"], rows: d.activity.map((a) => [a.at.slice(0, 16).replace("T", " "), a.who ?? "—", a.project, a.text]) }
-    case "since": return { columns: ["When", "Rollout", "What"], rows: (d.since?.items ?? []).map((a) => [a.at.slice(0, 16).replace("T", " "), a.project, sinceLine(a)]) }
-    case "alerts": return { columns: ["Severity", "Alert", "Rollout", "Raised"], rows: d.alerts.map((a) => [a.severity, a.title, a.project, a.created_at.slice(0, 10)]) }
+    case "activity": return { columns: ["When", "Who", "Rollout", "What"], rows: d.activity.map((a) => [fmtWhen(a.at, true), a.who ?? "—", a.project, a.text]) }
+    case "since": return { columns: ["When", "Rollout", "What"], rows: (d.since?.items ?? []).map((a) => [fmtWhen(a.at, true), a.project, sinceLine(a)]) }
+    case "alerts": return { columns: ["Severity", "Alert", "Rollout", "Raised"], rows: d.alerts.map((a) => [a.severity, a.title, a.project, fmtWhen(a.created_at)]) }
     case "mywork": return { columns: ["Due", "Task", "Rollout", "Stage"], rows: d.mywork.tasks.map((t) => [t.due_date ? fmtDate(t.due_date) : "—", t.title, t.project, t.stage ?? "—"]) }
     case "cycle": return d.cycle ? { columns: ["Month", "Closed"], rows: d.cycle.throughput.map(([m, n]) => [m, n]) } : null
     case "custom": { const rows = d.aggregates[String(item.settings.measure ?? "rollouts_by_stage")] ?? []; return { columns: ["Key", "Count"], rows: rows.map((r) => [r.key, r.count]) } }
@@ -670,6 +670,18 @@ function renderWidget(item: LayoutItem, d: D, today: string, on: { tile: (k: Das
 // text and number settings save a moment after typing stops.
 const WIDTHS: { w: Width; label: string }[] = [{ w: 1, label: "1/3" }, { w: 2, label: "2/3" }, { w: 3, label: "Full" }]
 const tool = "inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 aria-disabled:opacity-40"
+function NumberSetting({ id, value, min = 0, max = 999, onCommit }: { id: string; value: number; min?: number; max?: number; onCommit: (n: number) => void }) {
+  const [draft, setDraft] = useState(String(value))
+  useEffect(() => setDraft(String(value)), [value])
+  const commit = () => {
+    const parsed = Number(draft)
+    const clamped = Number.isFinite(parsed) && draft.trim() !== "" ? Math.max(min, Math.min(max, Math.round(parsed))) : value
+    setDraft(String(clamped))
+    if (clamped !== value) onCommit(clamped)
+  }
+  return <input id={id} type="number" min={min} max={max} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit() } }} className={cn(fieldAuto, "h-7 w-20")} />
+}
 function WidgetMenu({ item, info, title, first, last, onMove, onResize, onRemove, onSettings }: {
   item: LayoutItem; info: WidgetInfo; title: string; first: boolean; last: boolean
   onMove: (by: -1 | 1) => void; onResize: (w: Width) => void; onRemove: () => void; onSettings: (s: Record<string, unknown>) => void
@@ -702,7 +714,7 @@ function WidgetMenu({ item, info, title, first, last, onMove, onResize, onRemove
                       {s.choices?.map((c) => <option key={c} value={c}>{MEASURE_LABEL[c] ?? CHOICE_LABEL[c] ?? c}</option>)}
                     </select>
                   ) : s.kind === "text" ? <input id={id} type="text" maxLength={s.max} value={String(v)} onChange={(e) => onSettings({ [s.key]: e.target.value })} className={cn(fieldAuto, "h-7 w-40")} />
-                  : <input id={id} type="number" min={s.min} max={s.max} value={Number(v)} onChange={(e) => onSettings({ [s.key]: Math.max(s.min ?? 0, Math.min(s.max ?? 999, Number(e.target.value) || 0)) })} className={cn(fieldAuto, "h-7 w-20")} />}
+                  : <NumberSetting id={id} value={Number(v)} min={s.min} max={s.max} onCommit={(n) => onSettings({ [s.key]: n })} />}
                 </label>
               )
             })}
@@ -809,7 +821,11 @@ export default function Dashboard({ user }: { user: User }) {
   const saveDefault = async () => {
     if (await askConfirm("Save this as the workspace default? Everyone without their own arrangement sees it from now on.", "Save as default")) void run("Saved as the workspace default.", () => saveLayout(layout, "default"), () => {})
   }
-  const reset = () => run("Back to the workspace default.", () => resetLayout(), (r) => setD({ ...d, layout: r.layout, is_custom: false }))
+  const reset = () => {
+    window.clearTimeout(saveTimer.current)
+    pending.current = false
+    return run("Back to the workspace default.", () => resetLayout(), (r) => setD({ ...d, layout: r.layout, is_custom: false }))
+  }
   const packed = pack(layout, cols)
   const expandedItem = expanded ? layout.find((x) => keyOf(x) === expanded) : null
   const tileInfo = tile ? TILES.find((t) => t.key === tile)! : null
@@ -867,7 +883,7 @@ export default function Dashboard({ user }: { user: User }) {
           )
           return (
             <div key={key} className={cn("group/cell relative min-w-0", SPAN_CLASS[span], dragging === key && "opacity-50")}
-              draggable={grip === key} onDragStart={() => setDragging(key)} onDragEnd={() => { setDragging(null); setGrip(null) }}
+              draggable={grip === key} onDragStart={(e) => { e.dataTransfer.setData("text/plain", key); e.dataTransfer.effectAllowed = "move"; setDragging(key) }} onDragEnd={() => { setDragging(null); setGrip(null) }}
               onDragOver={(e) => { if (dragging) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); if (dragging && dragging !== key) commit((l) => reorder(l, dragging, key)); setDragging(null); setGrip(null) }}>
               {/* drag by the grip (mouse); the menu's Earlier / Later does the same from the keyboard */}
               {/* a small handle centred in the card's top margin, never over its title */}

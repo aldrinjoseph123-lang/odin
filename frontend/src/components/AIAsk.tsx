@@ -27,20 +27,29 @@ export function AIAsk({ projectId }: { projectId: number }) {
     setBusy(true); setError(null)
     try { await requestProjectAI(projectId, "ask_rollout", { question: q.trim() }); await load() } catch (x) { setError(x instanceof ApiError ? x.message : "Could not ask") } finally { setBusy(false) }
   }
+  async function cancel() {
+    if (!s?.job || busy) return
+    setBusy(true); setError(null)
+    try { await cancelAIJob(projectId, s.job.id); await load() }
+    catch (e) { setError(e instanceof ApiError ? e.message : "That did not work") }
+    finally { setBusy(false) }
+  }
   const lastJob = s.job && !working && s.job.created_at > (a?.created_at ?? "") ? s.job : null
+  const qLen = q.trim().length
   return (
     <section className="panel p-4" aria-labelledby="ask-h">
       <PanelTitle n={false} id="ask-h" className="mb-0" icon={<Sparkles className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />} hint="answered from its notes, risks, scope, tasks, plan changes and documents">Ask this rollout</PanelTitle>
       {s.available && (
-        <form onSubmit={(e) => void ask(e)} className="mt-2 flex flex-wrap gap-2">
+        <form onSubmit={(e) => void ask(e)} className="mt-2 flex flex-wrap items-center gap-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} placeholder="e.g. Why did Design slip? What did the customer decide about phase 2?"
-            aria-label="Question about this rollout" disabled={working} className="h-8 min-w-0 flex-1 text-[13px]" />
-          {working && s.job ? <Button type="button" size="sm" variant="ghost" onClick={() => void cancelAIJob(projectId, s.job!.id).then(load).catch((e: unknown) => setError(e instanceof ApiError ? e.message : "That did not work"))}>Cancel</Button>
-            : <Button type="submit" size="sm" loading={busy} disabled={q.trim().length < 5}>Ask</Button>}
+            aria-label="Question about this rollout" disabled={working} aria-describedby={qLen > 0 && qLen < 5 ? "ask-hint" : undefined} className="h-8 min-w-0 flex-1 text-[13px]" />
+          {working && s.job ? <Button type="button" size="sm" variant="ghost" loading={busy} disabled={busy} onClick={() => void cancel()}>Cancel</Button>
+            : <Button type="submit" size="sm" loading={busy} disabled={qLen < 5}>Ask</Button>}
+          {!working && qLen > 0 && qLen < 5 && <span id="ask-hint" className="basis-full text-[12px] text-muted-foreground">Type at least 5 characters to ask.</span>}
         </form>
       )}
+      {working && s.job && <AIProgress job={s.job} poll={poll} doing="Reading the rollout's records" />}
       <div aria-live="polite" className="text-[13px]">
-        {working && s.job && <AIProgress job={s.job} poll={poll} doing="Reading the rollout's records" />}
         {lastJob?.status === "failed" && <Notice bad className="mt-2">That question did not finish: {lastJob.error}</Notice>}
         {lastJob?.result?.skipped && <Notice className="mt-2">{lastJob.result.skipped}</Notice>}
         {error && <Notice bad className="mt-2">{error}</Notice>}

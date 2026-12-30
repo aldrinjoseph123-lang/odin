@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { AuthHeading, AuthLayout } from "@/components/Brand"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ApiError, postForm, session } from "@/lib/api"
@@ -26,7 +26,11 @@ export default function ForgotPassword() {
     session().then((s) => {
       if (s.signin?.link_minutes) setMinutes(s.signin.link_minutes)
       if (s.signin?.password_min_length) setMinLength(s.signin.password_min_length)
-      if (s.messages?.length) setMessage({ text: s.messages.join(" "), bad: true })   // the only flash sent here is a dead reset link
+      if (s.flash_items?.length) {
+        setMessage({ text: s.flash_items.map((f) => f.text).join(" "), bad: s.flash_items.some((f) => f.category === "error") })
+      } else if (s.messages?.length) {
+        setMessage({ text: s.messages.join(" "), bad: true })
+      }
     }).catch(() => {})
   }, [token])
   async function submit(e: FormEvent) {
@@ -34,7 +38,8 @@ export default function ForgotPassword() {
     setBusy(true)
     try {
       const r = token ? await postForm(`/auth/reset/${token}`, { new_password: pw }) : await postForm("/auth/reset", { email: email.trim() })
-      if (token && r.location === "/login") { setDone(true); setMessage({ text: r.messages.join(" ") || "Password changed" }); return }
+      const destPath = r.location ? new URL(r.location, location.origin).pathname : ""
+      if (token && destPath === "/login") { setDone(true); setMessage({ text: r.messages.join(" ") || "Password changed" }); return }
       setMessage(r.messages.length ? { text: r.messages.join(" ") } : null)
     } catch (err) { setMessage({ text: err instanceof ApiError ? err.message : "Could not reach the server", bad: true }) } finally { setBusy(false) }
   }
@@ -51,13 +56,13 @@ export default function ForgotPassword() {
         <form onSubmit={submit} className="grid grid-cols-1 gap-4" aria-busy={busy}>
           {token ? (
             <div className="grid grid-cols-1 gap-2"><Label htmlFor="pw" className="text-[14px]">New password</Label>
-              <Input id="pw" type="password" autoComplete="new-password" minLength={minLength} required autoFocus value={pw} onChange={(e) => setPw(e.target.value)} className="h-11 text-base" /></div>
+              <Input id="pw" type="password" autoComplete="new-password" minLength={minLength} required autoFocus value={pw} onChange={(e) => { setPw(e.target.value); if (message) setMessage(null) }} className="h-11 text-base" /></div>
           ) : (
             <div className="grid grid-cols-1 gap-2"><Label htmlFor="email" className="text-[14px]">Email</Label>
-              <Input id="email" type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 text-base" /></div>
+              <Input id="email" type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => { setEmail(e.target.value); if (message) setMessage(null) }} className="h-11 text-base" /></div>
           )}
           <Button type="submit" className="mt-1 h-11 text-sm" loading={busy}>
-            {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Working…</> : token ? "Set password" : "Email me a reset link"}
+            {token ? "Set password" : "Email me a reset link"}
           </Button>
         </form>
       )}

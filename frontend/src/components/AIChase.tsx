@@ -19,6 +19,7 @@ export function AIChase({ projectId }: { projectId: number }) {
   if (!s || waiting.length === 0) return null
   const ai = s.available || !!s.suggestion
   const sug = s.suggestion
+  const lastJob = s.job && !drafting && s.job.created_at > (sug?.created_at ?? "") ? s.job : null
   const contact = s.options?.contact
   async function copy() {
     if (!sug) return
@@ -56,10 +57,12 @@ export function AIChase({ projectId }: { projectId: number }) {
             {drafting ? "Drafting a chase…"
               : sug ? <>AI draft, {fmtWhen(sug.created_at)}{sug.model ? ` · ${sug.model}` : ""}. Read it, then copy it or open it in your mail. Odin does not send it.</>
                 : "Draft a short, polite chase email about these with AI."}
+            {lastJob?.status === "failed" && <Notice bad className="mt-1">The last draft did not finish: {lastJob.error}</Notice>}
+            {lastJob?.result?.skipped && <Notice className="mt-1">{lastJob.result.skipped}</Notice>}
             {note && <Notice bad={note.bad}>{note.text}</Notice>}
           </div>
           {s.available && !drafting && <Button size="sm" variant="outline" loading={busy} onClick={() => void act(() => requestProjectAI(projectId, "chase_draft"))}>{sug ? "Draft again" : "Draft a chase"}</Button>}
-          {drafting && s.job && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => cancelAIJob(projectId, s.job!.id))}>Cancel</Button>}
+          {drafting && s.job && <Button size="sm" variant="ghost" loading={busy} disabled={busy} onClick={() => void act(() => cancelAIJob(projectId, s.job!.id))}>Cancel</Button>}
         </div>
         {drafting && s.job && <AIProgress job={s.job} poll={poll} />}
         {sug && !drafting && (

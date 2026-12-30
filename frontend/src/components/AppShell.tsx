@@ -64,9 +64,12 @@ export default function AppShell({ user, children, messages = [], schedulerStale
       e.preventDefault(); stops[to]?.focus()
     }
     const onDown = (e: PointerEvent) => { if (!inside(e.target)) setOpen(false) }
+    const mq = window.matchMedia("(min-width: 1280px)")
+    const onMq = (e: MediaQueryListEvent) => { if (e.matches) setOpen(false) }
     window.addEventListener("keydown", onKey)
     document.addEventListener("pointerdown", onDown)
-    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown) }
+    mq.addEventListener("change", onMq)
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); mq.removeEventListener("change", onMq) }
   }, [open])
   const { theme } = useAppearance()   // one theme for the header and the Account page (review P2-33)
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine)   // no connection: say so, keep the page (UI states, 2 Nov 2026)
@@ -130,7 +133,7 @@ export default function AppShell({ user, children, messages = [], schedulerStale
         {/* The admin's full row needs ~1,250 px (test report UX-1): below xl the
             links fold into the menu, and up to 2xl search is just its icon;
             bell, theme and avatar stay visible at every width. */}
-        <nav ref={navRef} aria-label="Main" className={cn("absolute inset-x-0 top-14 z-40 mx-3 flex-col gap-3 rounded-2xl bg-card p-4 shadow-pop xl:static xl:mx-0 xl:flex xl:flex-1 xl:flex-row xl:items-center xl:gap-4 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none xl:gap-6", open ? "flex" : "hidden")}>
+        <nav id="main-nav" ref={navRef} aria-label="Main" className={cn("absolute inset-x-0 top-18 z-40 mx-3 flex-col gap-3 rounded-2xl bg-card p-4 shadow-pop xl:static xl:mx-0 xl:flex xl:flex-1 xl:flex-row xl:items-center xl:gap-4 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none xl:gap-6", open ? "flex" : "hidden")}>
           <span className="flex flex-col gap-1 xl:flex-row xl:gap-0 xl:rounded-full xl:bg-card xl:p-1.5 xl:shadow-card">
             {items.map((item) => <NavLink key={item.label} item={item} current={item.match(pathname)} onClick={() => setOpen(false)} />)}
           </span>
@@ -165,11 +168,11 @@ export default function AppShell({ user, children, messages = [], schedulerStale
               <button type="button" onClick={() => { setAccount(false); void signOut() }} className="rounded-md px-2 py-2 text-left hover:bg-muted">Log out</button>
             </PopoverContent>
           </Popover>
-          <button ref={menuButton} type="button" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-nav-fg hover:bg-muted xl:hidden"><Menu className="h-5 w-5" /></button>
+          <button ref={menuButton} type="button" aria-label="Menu" aria-controls="main-nav" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-nav-fg hover:bg-muted xl:hidden"><Menu className="h-5 w-5" /></button>
         </div>
       </header>
       {/* the live region is always there, so words put in it are announced (review P3-46) */}
-      <div role="status">
+      <div role="status" className="empty:hidden print:hidden">
         {!online && (
           <div className="mx-5 mt-3 rounded-2xl bg-card px-4 py-2 text-[13px] shadow-card print:hidden">No connection. What is on screen stays; saves and refreshes wait until it is back.</div>
         )}
@@ -182,7 +185,7 @@ export default function AppShell({ user, children, messages = [], schedulerStale
         {messages.length > 0 && (
           <div className="mx-5 mt-3 flex items-center justify-between gap-3 rounded-full bg-card px-4 py-2 text-[13px] shadow-card print:hidden">
             <span>{messages.join(" ")}</span>
-            <button type="button" className="font-medium" onClick={onDismiss} aria-label="Dismiss">×</button>
+            {onDismiss && <button type="button" className="font-medium" onClick={onDismiss} aria-label="Dismiss">×</button>}
           </div>
         )}
       </div>

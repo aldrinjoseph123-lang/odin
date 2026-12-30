@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { Link } from "react-router-dom"
-import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react"
+import { ArrowRight, Eye, EyeOff } from "lucide-react"
 import { Notice } from "@/components/Notice"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { AuthHeading, AuthLayout } from "@/components/Brand"
@@ -42,7 +42,11 @@ export default function Login() {
   useEffect(() => {
     document.title = emergency ? "Emergency sign-in · Odin" : "Sign in · Odin"
     // e.g. "Your session has ended — please sign in again", queued before the redirect here
-    session().then((s) => { setSignin(s.signin ?? { microsoft: false, microsoft_only: false }); if (s.messages?.length) setNotice({ text: s.messages.join(" ") }) })
+    session().then((s) => {
+      setSignin(s.signin ?? { microsoft: false, microsoft_only: false })
+      const items = s.flash_items?.length ? s.flash_items : (s.messages ?? []).map((text) => ({ text, category: "message" }))
+      if (items.length) setNotice({ text: items.map((i) => i.text).join(" "), bad: items.some((i) => i.category === "error") })
+    })
       .catch(() => { setSignin({ microsoft: false, microsoft_only: false }); setNotice({ text: "Odin is not answering just now (it may be restarting). Reload in a moment if signing in fails.", bad: true }) })
   }, [emergency])
   const showPassword = emergency || (signin !== null && !signin.microsoft_only)
@@ -60,9 +64,10 @@ export default function Login() {
       if (r.code_needed) { setCodeStep(true); setBusy(false); return }
       window.location.assign(destinationAfterLogin(r.user!))
     } catch (err) {
-      setError({ field: err instanceof ApiError ? "password" : "form", text: err instanceof ApiError ? err.message : "Could not reach Odin — check your connection and try again" })
+      const isCred = err instanceof ApiError && err.status === 401
+      setError({ field: isCred ? "password" : "form", text: err instanceof ApiError ? err.message : "Could not reach Odin — check your connection and try again" })
       setBusy(false)
-      passRef.current?.select()
+      if (isCred) passRef.current?.select()
     }
   }
   async function submitCode(event: FormEvent) {
@@ -74,8 +79,8 @@ export default function Login() {
       window.location.assign(destinationAfterLogin(user))
     } catch (err) {
       const again = err instanceof ApiError && (err.status === 410 || err.status === 429)
-      if (again) { setCodeStep(false); setPassword(""); setCode("") }
-      setError({ field: again ? "password" : "form", text: err instanceof ApiError ? err.message : "Could not reach Odin — check your connection and try again" })
+      if (again) { setCodeStep(false); setRecovery(false); setPassword(""); setCode(""); requestAnimationFrame(() => passRef.current?.focus()) }
+      setError({ field: "form", text: err instanceof ApiError ? err.message : "Could not reach Odin — check your connection and try again" })
       setBusy(false)
     }
   }
@@ -109,13 +114,11 @@ export default function Login() {
             <Input id="code" name="code" autoFocus autoComplete="one-time-code" inputMode={recovery ? "text" : "numeric"} spellCheck={false} autoCapitalize="none"
               maxLength={recovery ? 24 : 7} value={code} onChange={(e) => { setCode(e.target.value); if (error) setError(null) }} className={`${field} tracking-[0.2em] tabular-nums`} />
           </div>
-          <Button type="submit" loading={busy} className="mt-1 h-11 text-sm">
-            {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking…</> : "Continue"}
-          </Button>
+          <Button type="submit" loading={busy} className="mt-1 h-11 text-sm">Continue</Button>
           <div className="flex flex-wrap justify-between gap-2 text-[13px]">
             <button type="button" className="text-primary-text hover:underline" onClick={() => { setRecovery(!recovery); setCode(""); setError(null) }}>
               {recovery ? "Use the authenticator code" : "Lost your phone? Use a recovery code"}</button>
-            <button type="button" className="text-muted-foreground hover:underline" onClick={() => { setCodeStep(false); setCode(""); setPassword(""); setError(null) }}>Start again</button>
+            <button type="button" className="text-muted-foreground hover:underline" onClick={() => { setCodeStep(false); setRecovery(false); setCode(""); setPassword(""); setError(null) }}>Start again</button>
           </div>
         </form>
       )}

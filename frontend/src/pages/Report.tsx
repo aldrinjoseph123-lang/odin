@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Segmented } from "@/components/Segmented"
 import { GateBlock } from "@/components/GateBlock"
 import { StatTile } from "@/components/StatTile"
-import { pill, filterSelect, fieldArea } from "@/lib/ui"
+import { checkbox, pill, filterSelect, fieldArea } from "@/lib/ui"
 import { askConfirm } from "@/lib/confirm"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { ChevronLeft, Diamond, Download, Printer, Save, Sparkles } from "lucide-react"
@@ -64,7 +64,7 @@ export default function Report({ user }: { user: User }) {
     : missing && user.kind === "external" ? "No report has been published for this rollout yet."
     : missing ? MISSING : failed.message
   const editable = !!r && r.is_live && r.can_edit
-  const dirty = !!r && editable && (words.summary !== r.words.summary || words.next_steps !== r.words.next_steps || words.asks !== r.words.asks)
+  const dirty = !!r && editable && (words.summary !== (r.words.summary ?? "") || words.next_steps !== (r.words.next_steps ?? "") || words.asks !== (r.words.asks ?? ""))
   useUnsavedGuard(dirty)
   if (error === MISSING) return <LoadError message={error} back={{ href: "/projects", label: "All rollouts" }} />
   // no saved version yet (or no such one): a way back to the rollout, not a dead end; any other failure offers the retry
@@ -97,10 +97,11 @@ export default function Report({ user }: { user: User }) {
           </select>
         )}
         {r.is_live && r.can_edit && <TemplatePicker kind="rollout" value={template} onChange={(t) => set("template", t ? String(t) : null)} />}
-        {r.data && <a href={pdf} target="_blank" rel="noreferrer" className={pill}><Download className="h-3.5 w-3.5" /> PDF</a>}
-        <button type="button" onClick={() => window.print()} className={pill}><Printer className="h-3.5 w-3.5" /> Print</button>
-        {editable && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />Share with the customer</label>}
-        {editable && <Button size="sm" loading={busy} disabled={!words.summary.trim()} onClick={save}><Save className="h-3.5 w-3.5" /> {share ? "Save and share" : "Save as version"}</Button>}
+        {r.data && <a href={pdf} target="_blank" rel="noreferrer" title={dirty ? "Downloads the last saved version — save first to include your edits" : undefined} className={pill}><Download className="h-3.5 w-3.5" aria-hidden /> PDF<span className="sr-only"> (opens in a new tab)</span></a>}
+        <button type="button" onClick={() => window.print()} title={dirty ? "Prints what is on screen, including unsaved edits" : undefined} className={pill}><Printer className="h-3.5 w-3.5" aria-hidden /> Print</button>
+        {editable && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className={checkbox} />Share with the customer</label>}
+        {editable && <Button size="sm" loading={busy} disabled={!words.summary.trim()} title={!words.summary.trim() ? "Write a summary first" : undefined} aria-describedby={!words.summary.trim() ? "report-save-hint" : undefined} onClick={save}><Save className="h-3.5 w-3.5" /> {share ? "Save and share" : "Save as version"}</Button>}
+        {editable && !words.summary.trim() && <span id="report-save-hint" className="text-[12px] text-muted-foreground">Add a summary to save.</span>}
       </span>
     </div>
   )

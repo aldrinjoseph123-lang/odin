@@ -17,7 +17,7 @@ import { submitKey } from "@/lib/useSubmitShortcut"
 import { cn } from "@/lib/utils"
 import { ActivityPanel } from "@/components/ActivityPanel"
 import { STATE } from "@/lib/state"
-import { fmtDate, lateBy, shortDay, stateText } from "@/lib/format"
+import { fmtDate, lateBy, monthName, shortDay, stateText } from "@/lib/format"
 import { StateChip } from "@/components/StateChip"
 import { Notice } from "@/components/Notice"
 
@@ -37,7 +37,7 @@ export default function Person(_props: { user: User }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)   // shown inside the open dialog, not behind it (review P2-37)
   useEffect(() => { if (d) document.title = `${d.user.name} · People · Odin` }, [d])
-  if (error) return <LoadError message={error} />
+  if (error) return <LoadError message={error} back={failed?.status === 404 ? { href: "/people", label: "All people" } : undefined} />
   if (!d) return <PageSkeleton />
   const k = d.kpis
   const peak = Math.max(1, ...d.contribution.weeks.map((w) => w.done))
@@ -136,7 +136,7 @@ export default function Person(_props: { user: User }) {
           <ul className="divide-y divide-border text-[13px]">
             {d.upcoming.map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2">
-                <span className="w-14 shrink-0 rounded-lg bg-muted px-1 py-1 text-center text-[11px] leading-tight text-muted-foreground"><span className="block text-[13px] font-semibold text-foreground">{t.due_date!.slice(8, 10)}</span>{fmtDate(t.due_date).replace(/\d+ /, "")}</span>
+                <span className="w-14 shrink-0 rounded-lg bg-muted px-1 py-1 text-center text-[11px] leading-tight text-muted-foreground"><span className="block text-[13px] font-semibold text-foreground">{t.due_date!.slice(8, 10)}</span>{monthName(t.due_date!)}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate font-medium">{t.title}</span><Link to={`/board?rollout=${t.project_id}`} className="block truncate text-[12px] text-muted-foreground hover:underline">{t.project}</Link></span>
               </li>
             ))}

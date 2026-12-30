@@ -93,9 +93,9 @@ export default function Project({ user }: { user: User }) {
   async function remove() {
     const undoNote = `you have ${user.prefs?.undo_minutes ?? 5} minutes to undo.`
     if (d?.signoff?.status && ["countersigned", "uploaded", "waived"].includes(d.signoff.status)) {
-      const why = await askReason(`Delete this signed-off project? The admins are told and the signed copy is kept on file; ${undoNote}`, "Delete project", { min: 10, max: 1000 })
+      const why = await askReason(`Delete this signed-off rollout? The admins are told and the signed copy is kept on file; ${undoNote}`, "Delete rollout", { min: 10, max: 1000 })
       if (why) await send(`/projects/${id}/delete`, { reason: why })
-    } else await send(`/projects/${id}/delete`, {}, `Delete this project? It leaves every list at once; ${undoNote}`)
+    } else await send(`/projects/${id}/delete`, {}, `Delete this rollout? It leaves every list at once; ${undoNote}`)
   }
   async function undo() {
     if (!notice?.undo) return
@@ -137,7 +137,7 @@ export default function Project({ user }: { user: User }) {
               <DropdownMenuTrigger render={<button type="button" />} aria-disabled={busy || undefined} aria-label="More actions" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "px-2 aria-disabled:opacity-40")}><MoreHorizontal className="h-4 w-4" /></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {x.guest_links_enabled && <DropdownMenuItem onClick={() => send(`/projects/${id}/rotate-token`, {}, "Rotate both guest links? The current links stop working at once; anyone using them needs the new ones.")}>Rotate guest links</DropdownMenuItem>}
-                {can.delete_project && <DropdownMenuItem variant="destructive" onClick={remove}>Delete project</DropdownMenuItem>}
+                {can.delete_project && <DropdownMenuItem variant="destructive" onClick={remove}>Delete rollout</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -153,7 +153,7 @@ export default function Project({ user }: { user: User }) {
       </nav>
       {/* sticky: a reply to the Team or Notes panel far down the page (an invite link) shows where the person is */}
       {notice && (
-        <div className={cn("sticky top-14 z-20 mx-5 mt-3 flex items-center justify-between gap-3 rounded-md px-3 py-2 text-[13px] shadow-card", notice.bad ? "bg-destructive/10 text-destructive" : "bg-ok-soft text-ok")} role={notice.bad ? "alert" : "status"}>
+        <div className={cn("sticky top-18 z-20 mx-5 mt-3 flex items-center justify-between gap-3 rounded-md px-3 py-2 text-[13px] shadow-card", notice.bad ? "bg-destructive/10 text-destructive" : "bg-ok-soft text-ok")} role={notice.bad ? "alert" : "status"}>
           <span>{notice.text}{notice.undo && <button type="button" onClick={undo} className="ml-2 font-medium text-primary-text hover:underline">Undo</button>}</span>
           <button type="button" className="font-medium" onClick={() => setNotice(null)} aria-label="Dismiss">×</button>
         </div>
@@ -229,7 +229,7 @@ export default function Project({ user }: { user: User }) {
                 <span className="w-28 shrink-0 text-muted-foreground">{m.role}</span>
                 <span className="hidden w-48 shrink-0 truncate text-[12px] text-muted-foreground sm:inline" title={m.email ?? undefined}>{m.email}</span>
                 {can.manage && m.user_id !== x.owner_id && (
-                  <button type="button" aria-disabled={busy || undefined} onClick={() => send(`/projects/${id}/participants/${m.id}/remove`, {}, `Remove ${m.name} from this rollout? They lose access to it and stop hearing about it; their notes and tasks stay.`)} aria-label={`Remove ${m.name}`} className={cn(hit, "opacity-0 focus:opacity-100 group-hover:opacity-100")}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button type="button" aria-disabled={busy || undefined} onClick={() => send(`/projects/${id}/participants/${m.id}/remove`, {}, `Remove ${m.name} from this rollout? They lose access to it and stop hearing about it; their notes and tasks stay.`)} aria-label={`Remove ${m.name}`} className={cn(hit, "opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100")}><Trash2 className="h-3.5 w-3.5" /></button>
                 )}
               </li>
             ))}
@@ -331,7 +331,7 @@ function NoteRow({ n, busy, onEdit, onDelete }: { n: ProjectExtras["notes"][numb
       <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
         <span><span className="font-medium text-foreground">{n.author}</span> · {n.stage} · <Ago iso={n.created_at} />{n.edited && " · edited"}</span>
         {n.mine && !editing && (
-          <span className="ml-auto flex gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <span className="ml-auto flex gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             <button type="button" onClick={() => { setText(n.note); setEditing(true) }} className="hover:text-foreground">Edit</button>
             {!n.stage_entry && <button type="button" aria-disabled={busy || undefined} onClick={() => void onDelete()} className="hover:text-destructive">Delete</button>}
           </span>

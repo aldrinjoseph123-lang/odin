@@ -52,9 +52,9 @@ export function TwoStepPanel() {
     document.body.append(a); a.click(); a.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
-  const codeField = (label: string) => (
+  const codeField = (label: string, allowRecovery = false) => (
     <Field label={label}>
-      <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" maxLength={24} className="h-8 w-40 tracking-[0.15em] tabular-nums" />
+      <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode={allowRecovery ? "text" : "numeric"} maxLength={24} className="h-8 w-40 tracking-[0.15em] tabular-nums" />
     </Field>
   )
 
@@ -65,7 +65,7 @@ export function TwoStepPanel() {
       {err && <Notice bad>{err}</Notice>}
 
       {codes && (
-        <div className="grid grid-cols-1 gap-2 rounded-lg bg-muted/60 p-3">
+        <div role="status" className="grid grid-cols-1 gap-2 rounded-lg bg-muted/60 p-3">
           <p className="text-[13px] font-medium">Your recovery codes: keep them somewhere safe. Each works once if you lose your phone; they are not shown again.</p>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[13px]" aria-label="Recovery codes">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
           <div className="flex flex-wrap gap-2">
@@ -83,7 +83,7 @@ export function TwoStepPanel() {
             <form onSubmit={start} className="flex flex-wrap items-end gap-2">
               <Field label="Your password"><Input type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className="h-8 w-56" /></Field>
               <Button type="submit" size="sm" loading={busy} disabled={!password}>Continue</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => { setAsking(false); setPassword("") }}>Cancel</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setAsking(false); setPassword(""); setErr(null) }}>Cancel</Button>
             </form>
           )}
         </>
@@ -97,7 +97,7 @@ export function TwoStepPanel() {
           <p className="text-[13px] text-muted-foreground">Can't scan? Type this key instead: <code className="select-all break-all rounded bg-muted px-1 font-mono text-[12px] text-foreground">{setup.secret.match(/.{1,4}/g)!.join(" ")}</code></p>
           <p className="text-[13px] text-muted-foreground">2. Enter the 6-digit code the app shows.</p>
           <div className="flex flex-wrap items-end gap-2">{codeField("Code")}<Button type="submit" size="sm" loading={busy} disabled={code.replace(/\D/g, "").length !== 6}>Turn on</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setSetup(null)}>Cancel</Button></div>
+            <Button type="button" size="sm" variant="ghost" onClick={() => { setSetup(null); setCode(""); setErr(null) }}>Cancel</Button></div>
         </form>
       )}
 
@@ -114,9 +114,9 @@ export function TwoStepPanel() {
             <form onSubmit={prove} className="grid grid-cols-1 gap-2">
               <p className="text-[13px] text-muted-foreground">{mode === "off" ? "Confirm it is you to turn two-step sign-in off." : "Confirm it is you. The old codes stop working."}</p>
               <Field label="Password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-8 max-w-xs" /></Field>
-              {codeField("Authenticator or recovery code")}
+              {codeField("Authenticator or recovery code", true)}
               <div className="flex gap-2"><Button type="submit" size="sm" variant={mode === "off" ? "destructive" : "default"} loading={busy} disabled={!password || !code}>{mode === "off" ? "Turn off" : "Make new codes"}</Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => { setMode(null); setErr(null) }}>Cancel</Button></div>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { setMode(null); setPassword(""); setCode(""); setErr(null) }}>Cancel</Button></div>
             </form>
           )}
         </>

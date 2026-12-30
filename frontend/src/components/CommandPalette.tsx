@@ -105,14 +105,14 @@ export function CommandPalette({ user, pages, open, onClose, onShortcuts }: { us
           className="h-11 w-full bg-transparent text-[14px] outline-none placeholder:text-muted-foreground" />
         <Kbd>Esc</Kbd>
       </div>
-      <ul id="palette-list" role="listbox" className="max-h-[50vh] overflow-y-auto p-2">
+      <div id="palette-list" role="listbox" aria-label="Search results" className="max-h-[50vh] overflow-y-auto p-2">
         {items.map((it, i) => {
           const Icon = icon[it.kind]
           const head = GROUP[it.kind] && (i === 0 || items[i - 1].kind !== it.kind)
           return (
             <Fragment key={`${it.kind}-${it.href ?? it.label}-${i}`}>
-              {head && <li role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{GROUP[it.kind]}</li>}
-              <li id={`palette-${i}`} role="option" aria-selected={i === active}
+              {head && <div aria-hidden="true" className="px-3 pb-1 pt-2 text-[11px] font-medium text-muted-foreground">{GROUP[it.kind]}</div>}
+              <div id={`palette-${i}`} role="option" aria-selected={i === active}
                 onMouseEnter={() => setActive(i)} onClick={() => go(it)}
                 className={cn("flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-[13px]", i === active && "bg-accent text-accent-foreground")}>
                 <Icon className="h-4 w-4 shrink-0 opacity-70" />
@@ -120,11 +120,11 @@ export function CommandPalette({ user, pages, open, onClose, onShortcuts }: { us
                 {/* the hint gives way to the label: at most 40% of the row */}
                 {it.hint && <span className="min-w-0 max-w-[40%] truncate text-[12px] text-muted-foreground" title={it.hint}>{it.hint}</span>}
                 {i === active && <CornerDownLeft className="h-3.5 w-3.5 shrink-0 opacity-60" />}
-              </li>
+              </div>
             </Fragment>
           )
         })}
-      </ul>
+      </div>
       {/* outside the listbox: a listbox holds only options (review P3-48) */}
       <p role="status" className={items.length ? "sr-only" : "px-3 pb-6 pt-4 text-center text-[13px] text-muted-foreground"}>{items.length ? "" : `Nothing matches “${q}”.`}</p>
     </dialog>

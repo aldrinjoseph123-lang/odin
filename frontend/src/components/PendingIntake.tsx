@@ -115,7 +115,7 @@ function ConfirmDialog({ row, meta, onClose, onDiscarded, canDiscard = true, onC
 }) {
   const navigate = useNavigate()
   const { busy, note, act } = useAction()
-  const canConfirm = meta?.can_confirm ?? true   // the server decides; until it answers the form is open
+  const canConfirm = meta?.can_confirm === true
   const needLead = meta != null && !meta.can_lead
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -177,7 +177,7 @@ function ConfirmDialog({ row, meta, onClose, onDiscarded, canDiscard = true, onC
 const EDIT_KEYS = ["name", "client", "vendor_name", "product_name", "delivery_mode", "target_end_date", "po_number"] as const
 
 function EditDialog({ row, onClose, onSaved }: { row: PendingIntakeRow; onClose: () => void; onSaved: () => unknown }) {
-  const { data } = useLoad(`intake-edit:${row.id}`, () => Promise.all([projectForm(""), projectFields(row.id)]))
+  const { data, error: loadError, reload: reloadForm } = useLoad(`intake-edit:${row.id}`, () => Promise.all([projectForm(""), projectFields(row.id)]))
   const { busy, note, act } = useAction()
   const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(EDIT_KEYS.map((k) => [k, row[k] ?? ""])))
   const [vals, setVals] = useState<Record<string, string> | null>(null)
@@ -196,7 +196,9 @@ function EditDialog({ row, onClose, onSaved }: { row: PendingIntakeRow; onClose:
           <DialogTitle>Edit {row.name}</DialogTitle>
           <DialogDescription>Correct what the CRM sent before you confirm it. The change is in the audit trail.</DialogDescription>
         </DialogHeader>
-        {!form ? <PanelLoading /> : (
+        {loadError ? (
+          <Notice bad>{loadError.message} <button type="button" className="font-medium underline" onClick={() => void reloadForm()}>Try again</button></Notice>
+        ) : !form ? <PanelLoading /> : (
           <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Name *"><Input value={f.name} onChange={set("name")} required maxLength={200} className="h-8 text-[13px]" /></Field>
             <Field label="Client *"><Input value={f.client} onChange={set("client")} required maxLength={200} className="h-8 text-[13px]" /></Field>

@@ -14,6 +14,7 @@ import { session } from "@/lib/api"
 export default function LinkContinue() {
   const [csrf, setCsrf] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)   // the session check failed: say so, and offer the retry (review P3-39)
+  const [submitting, setSubmitting] = useState(false)
   const verify = new URLSearchParams(window.location.search).has("verify")
   const check = useCallback(() => { setFailed(false); session().then((s) => setCsrf(s.csrf)).catch(() => setFailed(true)) }, [])
   useEffect(() => {
@@ -31,11 +32,11 @@ export default function LinkContinue() {
           <Button type="button" size="sm" variant="outline" onClick={check}>Try again</Button>
         </AlertDescription></Alert>
       )}
-      <form method="post" action={window.location.pathname + window.location.search}>
+      <form method="post" action={window.location.pathname + window.location.search} onSubmit={(e) => { if (!csrf || submitting) { e.preventDefault(); return } setSubmitting(true) }}>
         <input type="hidden" name="_csrf" value={csrf ?? ""} />
-        <Button type="submit" className="h-11 w-full text-sm" disabled={!csrf} autoFocus>{verify ? "Confirm my address" : "Continue to Odin"}</Button>
+        <Button type="submit" className="h-11 w-full text-sm" loading={submitting || (!csrf && !failed)} disabled={!csrf && failed} autoFocus>{verify ? "Confirm my address" : "Continue to Odin"}</Button>
       </form>
-      {!verify && <p className="mt-6 text-[14px] text-muted-foreground">Link expired? <Link to="/auth/link" className="text-primary-text hover:underline">Request a new one</Link></p>}
+      <p className="mt-6 text-[14px] text-muted-foreground">{verify ? <Link to="/login" className="text-primary-text hover:underline">Back to sign-in</Link> : <>Link expired? <Link to="/auth/link" className="text-primary-text hover:underline">Request a new one</Link></>}</p>
     </AuthLayout>
   )
 }
