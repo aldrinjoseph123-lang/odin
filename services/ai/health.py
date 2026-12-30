@@ -129,6 +129,9 @@ def validate_feature(db, feature, cfg, fp, run_id=None):
         out, meta = run(feature, inputs, cfg, log={"job_id": run_id, "user": "validation"})
         problems = [p for p in (g(inputs, out) for g in feature.graders) if p]
     except Exception as exc:  # noqa: BLE001 — a grader that crashes fails its feature; unrecorded, validation would be queued again every 30 minutes
+        if isinstance(exc, AIError) and exc.kind == "rate_limit":
+            # Transient throttling: leave any previous pass/slow check intact instead of switching the feature off.
+            return "rate_limited"
         reason = exc.reason if isinstance(exc, AIError) else f"{type(exc).__name__}: {exc}"[:300]
         _record(db, run_id, "feature", "failed", feature.key, detail=reason, model=cfg["model"], fp=fp, prompt_hash=prompt_of(feature)[1])
         return "failed"
@@ -158,17 +161,25 @@ def validate_all(db, run_id=None, pace_s=None):
                 detail=None if ok else "answered in the right form but with the wrong content")
         _put(db, STATUS_SETTING, json.dumps({**{k: v for k, v in status(db).items() if k not in STALE_KEYS}, "checked_at": _now(), "seconds": meta["seconds"]}))
     except AIError as exc:
+        if exc.kind == "rate_limit":
+            return {"ok": False, "rate_limited": True, "reason": exc.reason}
         _record(db, run_id, "smoke", "failed", detail=exc.reason, model=cfg["model"], fp=fp)
         return {"ok": False, "reason": exc.reason}
-    delay = (1.5 if cfg.get("allow_external") else 0.0) if pace_s is None else float(pace_s)
+    delay = (6.0 if cfg.get("allow_external") else 0.0) if pace_s is None else float(pace_s)
+    total = len(FEATURES)
     results = {}
     for i, f in enumerate(FEATURES.values()):
-        if i and delay > 0:
+        if delay > 0:
             time.sleep(delay)
         if run_id:
             db.execute("UPDATE ai_jobs SET heartbeat_at = ? WHERE id = ? AND status IN ('running', 'cancelling')", (_now(), run_id))
             db.commit()
-        results[f.key] = validate_feature(db, f, cfg, fp, run_id)
+        state = validate_feature(db, f, cfg, fp, run_id)
+        if state == "rate_limited":
+            return {"ok": False, "rate_limited": True,
+                    "reason": f"The server rate-limited the request (HTTP 429) during {f.label} ({i}/{total} checked); paused so existing features stay on — try again shortly",
+                    "features": results}
+        results[f.key] = state
         _put(db, STATUS_SETTING, json.dumps({**status(db), "checked_at": _now()}))
     # a validation queued while this one ran (or before a direct call) has nothing left to prove
     db.execute("UPDATE ai_jobs SET status = 'done', finished_at = ?, result = ? WHERE kind = 'validate' AND status = 'queued' AND id IS NOT ?",

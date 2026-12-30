@@ -243,9 +243,9 @@ POLICIES = {
     "ai_max_input_chars": dict(area="ai_schedule", kind="int", default=12000, min=1000, max=30000,
                                label="Longest input per request (characters)", help="Odin trims the longest text in a request (and reads documents in parts) to stay under this. Hosted models such as Gemini work well at 12,000–24,000 to cut chunked calls; lower to 4,000 on a slow CPU server."),
     "ai_reasoning_effort": dict(area="ai_schedule", kind="choice", default="", choices=("", "low", "medium", "high", "none"),
-                                label="Thinking effort (optional)", help="Passed only when set. Gemini thinking models count thinking tokens inside the reply token limit: blank uses the provider default, \"low\" trims thinking on Gemini 2.5/3, and \"none\" is Gemini 2.5 only (Gemini 3/4 and Ollama reject it)."),
-    "ai_timeout_s": dict(area="ai_schedule", kind="int", default=300, min=30, max=1800,
-                         label="Give up on an answer after (seconds)", help="The server answers one request at a time; allow for waiting behind another application's request."),
+                                label="Thinking effort (optional)", help="Passed only when set. Gemini thinking models count thinking tokens inside the reply token limit: blank uses the provider default, \"low\" is recommended on Gemini 3/4 to cut latency and token usage, and \"none\" is Gemini 2.5 only (Gemini 3/4 and Ollama reject it)."),
+    "ai_timeout_s": dict(area="ai_schedule", kind="int", default=120, min=30, max=1800,
+                         label="Give up on an answer after (seconds)", help="Hosted providers such as Gemini work well at 60–120 s; raise to 300 s for a slow local CPU server answering one request at a time."),
     # ---- Projects & workflow
     "default_template": dict(area="workflow", kind="choice", default="", choices="templates",
                              label="Stage template for new rollouts", help="Pre-selected on the new project form."),
