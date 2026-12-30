@@ -19,7 +19,7 @@ import json
 import logging
 from datetime import date, datetime, timedelta
 
-from services.ai import FEATURES, STALE_KEYS, STATUS_SETTING, prompt_of, run, status
+from services.ai import FEATURES, GOOD_STATES, STALE_KEYS, STATUS_SETTING, prompt_of, run, status
 from services.ai.client import AIError, chat, config, find_model, fingerprint, list_models
 
 # R3: fields that roll forward every midnight without real rollout change. Stripped
@@ -90,7 +90,7 @@ def heartbeat(db):
         if prev.get("fingerprint") and prev["fingerprint"] != c["fingerprint"]:
             queue(db, "validate", payload={"reason": f"the model changed ({prev['fingerprint']} to {c['fingerprint']})"})
         elif any(not _has_current_check(db, f, c["fingerprint"]) for f in FEATURES.values()) and not _validated_recently(db):
-            queue(db, "validate", payload={"reason": "features not yet validated on this model"})
+            queue(db, "validate", payload={"reason": "features not yet validated on this model", "only_missing": True})
         return new
     misses = int(prev.get("misses") or 0) + 1
     down = misses >= policy("ai_down_after", db)
@@ -142,8 +142,34 @@ def validate_feature(db, feature, cfg, fp, run_id=None):
     return state
 
 
-def validate_all(db, run_id=None, pace_s=None):
-    """Connect, one structured answer, then every feature. Returns a summary."""
+def _external_pace_s(cfg):
+    return 6.0 if cfg.get("allow_external") else 0.0
+
+
+def _job_payload(job):
+    raw = job["payload"] if "payload" in job.keys() else None
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw or "{}")
+        except ValueError:
+            return {}
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def _has_passing_check(db, feature, fp):
+    row = db.execute("SELECT state FROM ai_checks WHERE kind = 'feature' AND feature = ? AND fingerprint = ? AND prompt_hash = ? ORDER BY id DESC LIMIT 1",
+                     (feature.key, fp, prompt_of(feature)[1])).fetchone()
+    return bool(row) and row[0] in GOOD_STATES
+
+
+def _has_passing_smoke(db, fp):
+    row = db.execute("SELECT state FROM ai_checks WHERE kind = 'smoke' AND fingerprint = ? ORDER BY id DESC LIMIT 1", (fp,)).fetchone()
+    return bool(row) and row[0] == "passed"
+
+
+def validate_all(db, run_id=None, pace_s=None, only_missing=False):
+    """Connect, one structured answer, then every feature (or only unvalidated/
+    failed features when `only_missing=True`). Returns a summary."""
     import time
     cfg = config(db)
     st = heartbeat(db)
@@ -152,24 +178,30 @@ def validate_all(db, run_id=None, pace_s=None):
         return {"ok": False, "reason": st.get("error") or "AI is switched off"}
     fp = st["fingerprint"]
     _record(db, run_id, "connect", "passed", model=st["model"], fp=fp)
-    try:
-        from services.ai import system_prompt
-        out, meta = chat(cfg, [{"role": "system", "content": system_prompt("_smoke.v1.txt")},
-                               {"role": "user", "content": "7"}], SMOKE_SCHEMA, max_tokens=256, temperature=0, log={"feature": "_smoke", "job_id": run_id})
-        ok = out.get("echo") == 7
-        _record(db, run_id, "smoke", "passed" if ok else "failed", seconds=meta["seconds"], output=out, model=meta["model"], fp=fp,
-                detail=None if ok else "answered in the right form but with the wrong content")
-        _put(db, STATUS_SETTING, json.dumps({**{k: v for k, v in status(db).items() if k not in STALE_KEYS}, "checked_at": _now(), "seconds": meta["seconds"]}))
-    except AIError as exc:
-        if exc.kind == "rate_limit":
-            return {"ok": False, "rate_limited": True, "reason": exc.reason}
-        _record(db, run_id, "smoke", "failed", detail=exc.reason, model=cfg["model"], fp=fp)
-        return {"ok": False, "reason": exc.reason}
-    delay = (6.0 if cfg.get("allow_external") else 0.0) if pace_s is None else float(pace_s)
-    total = len(FEATURES)
+    smoke_skipped = bool(only_missing and _has_passing_smoke(db, fp))
+    smoke_seconds = st.get("seconds")
+    if not smoke_skipped:
+        try:
+            from services.ai import system_prompt
+            out, meta = chat(cfg, [{"role": "system", "content": system_prompt("_smoke.v1.txt")},
+                                   {"role": "user", "content": "7"}], SMOKE_SCHEMA, max_tokens=256, temperature=0, log={"feature": "_smoke", "job_id": run_id})
+            ok = out.get("echo") == 7
+            smoke_seconds = meta["seconds"]
+            _record(db, run_id, "smoke", "passed" if ok else "failed", seconds=meta["seconds"], output=out, model=meta["model"], fp=fp,
+                    detail=None if ok else "answered in the right form but with the wrong content")
+            _put(db, STATUS_SETTING, json.dumps({**{k: v for k, v in status(db).items() if k not in STALE_KEYS}, "checked_at": _now(), "seconds": meta["seconds"]}))
+        except AIError as exc:
+            if exc.kind == "rate_limit":
+                return {"ok": False, "rate_limited": True, "reason": exc.reason}
+            _record(db, run_id, "smoke", "failed", detail=exc.reason, model=cfg["model"], fp=fp)
+            return {"ok": False, "reason": exc.reason}
+    todo = [f for f in FEATURES.values() if not (only_missing and _has_passing_check(db, f, fp))]
+    skipped_passed = len(FEATURES) - len(todo)
+    delay = _external_pace_s(cfg) if pace_s is None else float(pace_s)
+    total = len(todo)
     results = {}
-    for i, f in enumerate(FEATURES.values()):
-        if delay > 0:
+    for i, f in enumerate(todo):
+        if (i or not smoke_skipped) and delay > 0:
             time.sleep(delay)
         if run_id:
             db.execute("UPDATE ai_jobs SET heartbeat_at = ? WHERE id = ? AND status IN ('running', 'cancelling')", (_now(), run_id))
@@ -177,8 +209,8 @@ def validate_all(db, run_id=None, pace_s=None):
         state = validate_feature(db, f, cfg, fp, run_id)
         if state == "rate_limited":
             return {"ok": False, "rate_limited": True,
-                    "reason": f"The server rate-limited the request (HTTP 429) during {f.label} ({i}/{total} checked); paused so existing features stay on — try again shortly",
-                    "features": results}
+                    "reason": f"The server rate-limited the request (HTTP 429) during {f.label} ({i}/{total} remaining checked); paused so existing features stay on — try again shortly",
+                    "features": results, "skipped_passed": skipped_passed}
         results[f.key] = state
         _put(db, STATUS_SETTING, json.dumps({**status(db), "checked_at": _now()}))
     # a validation queued while this one ran (or before a direct call) has nothing left to prove
@@ -189,7 +221,10 @@ def validate_all(db, run_id=None, pace_s=None):
     if failed:
         _notify_admins(db, "AI features failed validation",
                        f"On {st['model']}: {', '.join(failed)}. They are off, and Odin uses its usual behaviour for them, until they pass again.")
-    return {"ok": True, "model": st["model"], "seconds": meta["seconds"], "features": results}
+    out = {"ok": True, "model": st["model"], "seconds": smoke_seconds, "features": results}
+    if skipped_passed:
+        out["skipped_passed"] = skipped_passed
+    return out
 
 
 
@@ -306,27 +341,64 @@ def cancel(db, job_id):
     db.commit()
 
 
+WORKER_LAST_KEY = "ai.worker.last_finished_at"
+RATE_LIMIT_COOLDOWN_S = 60
+MAX_RATE_LIMIT_RETRIES = 2
+
+
 def work_once(db):
     """Run the oldest waiting job. Returns its id, or None when idle."""
+    import time
+    now_iso = _now()
     # R3: human-requested drafts first, then validation, then background night-shift work
-    job = db.execute("SELECT * FROM ai_jobs WHERE status = 'queued' ORDER BY requested_by IS NULL, CASE WHEN kind = 'validate' THEN 0 ELSE 1 END, id LIMIT 1").fetchone()
+    job = db.execute(
+        "SELECT * FROM ai_jobs WHERE status = 'queued' AND COALESCE(json_extract(payload, '$.not_before'), '') <= ? "
+        "ORDER BY requested_by IS NULL, CASE WHEN kind = 'validate' THEN 0 ELSE 1 END, id LIMIT 1",
+        (now_iso,),
+    ).fetchone()
     if not job:
         return None
     # compare-and-set: a second worker (the --once cron beside the service) or a cancel got there first
-    now_iso = _now()
     claimed = db.execute("UPDATE ai_jobs SET status = 'running', started_at = ?, heartbeat_at = ? WHERE id = ? AND status = 'queued'", (now_iso, now_iso, job["id"])).rowcount
     db.commit()
     if not claimed:
         return None
+    payload = _job_payload(job)
+    is_bg_feature = job["kind"] == "feature" and job["requested_by"] is None
+    cfg = config(db) if is_bg_feature else None
     try:
+        if is_bg_feature:
+            pace = _external_pace_s(cfg)
+            if pace > 0:
+                row = db.execute("SELECT value FROM settings WHERE key = ?", (WORKER_LAST_KEY,)).fetchone()
+                if row and row[0]:
+                    try:
+                        elapsed = (datetime.utcnow() - datetime.fromisoformat(row[0])).total_seconds()
+                        if 0 <= elapsed < pace:
+                            time.sleep(pace - elapsed)
+                    except ValueError:
+                        pass
         if job["kind"] == "validate":
-            result = validate_all(db, job["id"])
+            result = validate_all(db, job["id"], only_missing=bool(payload.get("only_missing")))
         elif job["kind"] == "feature":
             result = run_feature_job(db, job)
         else:
             raise ValueError(f"unknown AI job kind {job['kind']}")
         db.execute("UPDATE ai_jobs SET status = CASE status WHEN 'cancelling' THEN 'cancelled' ELSE 'done' END, finished_at = ?, result = ? WHERE id = ?",
                    (_now(), json.dumps(result), job["id"]))
+        if is_bg_feature and cfg.get("allow_external"):
+            _put(db, WORKER_LAST_KEY, _now())
+    except AIError as exc:
+        retries = int(payload.get("rate_limit_retries") or 0)
+        if is_bg_feature and exc.kind == "rate_limit" and retries < MAX_RATE_LIMIT_RETRIES:
+            next_payload = {**payload, "rate_limit_retries": retries + 1,
+                            "not_before": (datetime.utcnow() + timedelta(seconds=RATE_LIMIT_COOLDOWN_S)).replace(microsecond=0).isoformat()}
+            db.execute("UPDATE ai_jobs SET status = 'queued', started_at = NULL, heartbeat_at = NULL, payload = ?, error = ? WHERE id = ?",
+                       (json.dumps(next_payload), exc.reason[:500], job["id"]))
+            if cfg.get("allow_external"):
+                _put(db, WORKER_LAST_KEY, _now())
+        else:
+            db.execute("UPDATE ai_jobs SET status = 'failed', finished_at = ?, error = ? WHERE id = ?", (_now(), str(exc)[:500], job["id"]))
     except Exception as exc:  # noqa: BLE001 — a failed job is recorded, never fatal to the worker
         db.execute("UPDATE ai_jobs SET status = 'failed', finished_at = ?, error = ? WHERE id = ?", (_now(), str(exc)[:500], job["id"]))
     db.commit()
