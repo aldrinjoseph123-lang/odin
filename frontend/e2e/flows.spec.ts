@@ -718,7 +718,7 @@ test("@flow project page: health in the title row, a section index, rare setting
   await expect(page).toHaveURL(/#documents$/)
   // rotate and delete live behind ⋯
   await page.getByRole("button", { name: "More actions" }).click()
-  await expect(page.getByRole("menuitem", { name: "Delete project" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Delete rollout" })).toBeVisible()
   await page.keyboard.press("Escape")
   // the stage editor and the invite forms are folded until asked for
   await expect(page.getByRole("button", { name: /^Delete PO Received/ })).toHaveCount(0)
@@ -822,7 +822,7 @@ test("@flow delete a rollout, then Undo from the flow brings it back", async ({ 
   await signIn(page, "admin", "/projects/2")
   const name = (await page.getByRole("heading", { level: 1 }).first().textContent())!.trim()
   await page.getByRole("button", { name: "More actions" }).click()
-  await page.getByRole("menuitem", { name: "Delete project" }).click()
+  await page.getByRole("menuitem", { name: "Delete rollout" }).click()
   await page.locator("[data-confirm-yes]").click()   // Odin's own confirm
   await expect(page).toHaveURL(/\/board/)
   await expect(page.getByText(/Project deleted/)).toBeVisible()

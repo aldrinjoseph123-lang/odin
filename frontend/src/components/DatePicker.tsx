@@ -25,7 +25,7 @@ export function DatePicker({ value, onChange, label, placeholder = "Pick a date"
   const defaultMonth = selected ?? (min && todayIso < min ? parse(min) : max && todayIso > max ? parse(max) : undefined)
   return (
     <Popover open={open && !disabled} onOpenChange={(o) => { if (disabled) return; setOpen(o); if (!o) onClose?.() }}>
-      <PopoverTrigger render={<Button type="button" variant="outline" disabled={disabled} />} aria-label={`${label}: ${value ? fmtDate(value) : "not set"}`} data-value={value}
+      <PopoverTrigger render={<Button type="button" variant="outline" disabled={disabled} />} aria-label={`${label}: ${value ? fmtDate(value) : placeholder}`} data-value={value}
         className={cn("min-w-0 justify-start gap-2 text-left text-[13px] font-normal", className)}>
         <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className={cn("truncate", !value && "text-muted-foreground")}>{value ? fmtDate(value) : placeholder}</span>

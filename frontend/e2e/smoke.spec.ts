@@ -152,8 +152,14 @@ test("@smoke the header: every link lands, every button does something", async (
   await page.getByRole("link", { name: "New project" }).click()
   await expect(page).toHaveURL(/\/projects\/new/)
   await page.getByRole("button", { name: "Your account" }).click()
+  const accountLoaded = Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === "/api/account/email"),
+    page.waitForResponse((r) => new URL(r.url()).pathname === "/api/account/microsoft"),
+  ])
   await page.getByRole("link", { name: "Account settings" }).click()
   await expect(page).toHaveURL(/\/account/)
+  await expect(page.getByRole("heading", { name: "Account" })).toBeVisible()
+  await accountLoaded
   await page.getByRole("button", { name: "Your account" }).click()
   await page.getByRole("button", { name: "Log out" }).first().click()
   await expect(page).toHaveURL(/\/login/)

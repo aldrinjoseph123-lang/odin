@@ -61,7 +61,7 @@ describe("MilestonesPanel", () => {
     const save = screen.getByRole("button", { name: "Save" })
     expect(save).toHaveAttribute("aria-disabled", "true")
     await user.type(screen.getByRole("textbox", { name: "Name" }), "UAT sign-off")
-    await user.click(screen.getByRole("button", { name: "Date: not set" }))
+    await user.click(screen.getByRole("button", { name: "Date: Pick a day" }))
     await user.click((await screen.findAllByRole("button", { name: /October 28th, 2026/ })).at(-1)!)
     await user.selectOptions(screen.getByRole("combobox", { name: "Stage" }), "Deployment")
     await user.click(screen.getByRole("checkbox", { name: /Show to the customer/ }))
