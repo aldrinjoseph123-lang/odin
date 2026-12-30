@@ -197,11 +197,53 @@ class NewAIFeaturesTestCase(unittest.TestCase):
         from services.ai import FEATURES
         f = FEATURES["ask_portfolio"]
         inp = f.fixture()
-        refined = f.refine(inp, {"answer": "Firewall refresh [1] is off track with a blocker; ghost [99].", "sources": [1, 99], "found": True})
+        refined = f.refine(inp, {
+            "answer": "Firewall refresh [1] is off track with a blocker; ghost [99].",
+            "sources": [1, 99],
+            "found": True,
+            "blocks": [
+                {"kind": "kpi_strip", "title": "Health", "kpis": [{"label": "Off track", "value": "1", "tone": "bad"}], "rollout_ns": [], "bars": [], "risks": [], "label": "", "rollout_n": 0, "path": ""},
+                {"kind": "rollout_table", "title": "Matching", "kpis": [], "rollout_ns": [1, 99], "bars": [], "risks": [], "label": "", "rollout_n": 0, "path": ""},
+                {"kind": "cta_link", "title": "", "kpis": [], "rollout_ns": [], "bars": [], "risks": [], "label": "Evil", "rollout_n": 0, "path": "javascript:alert(1)"},
+                {"kind": "cta_link", "title": "", "kpis": [], "rollout_ns": [], "bars": [], "risks": [], "label": "All rollouts", "rollout_n": 0, "path": "/projects"},
+            ],
+            "suggested_actions": [
+                {"kind": "add_task", "rollout_n": 1, "title": "Chase carrier", "stage": "Deployment", "raid_kind": "", "impact": "", "detail": "Check ETA"},
+                {"kind": "add_raid", "rollout_n": 99, "title": "Ghost rollout", "stage": "", "raid_kind": "risk", "impact": "high", "detail": "Must be dropped"},
+            ],
+        })
         self.assertNotIn("[99]", refined["answer"])
         self.assertEqual([s["n"] for s in refined["sources"]], [1])
+        # Verify unverified rollout_ns, javascript: CTA, and ghost action target were all dropped
+        self.assertEqual(len(refined["blocks"]), 3)
+        self.assertEqual([r["id"] for r in refined["blocks"][1]["rows"]], [10])
+        self.assertEqual(refined["blocks"][2]["href"], "/projects")
+        self.assertEqual(len(refined["suggested_actions"]), 1)
+        self.assertEqual(refined["suggested_actions"][0]["project_id"], 10)
         for g in f.graders:
             self.assertIsNone(g(inp, refined))
+
+    def test_widget_draft_validates_through_normalize_layout(self):
+        from services.ai import FEATURES
+        f = FEATURES["widget_draft"]
+        inp = f.fixture()
+        out = f.refine(inp, {
+            "widget_id": "custom", "width": 2,
+            "settings": [{"key": "title", "value": "By owner"}, {"key": "measure", "value": "rollouts_by_owner"},
+                         {"key": "chart", "value": "bar"}, {"key": "top", "value": "6"}],
+            "explanation": "Custom bar chart by owner.",
+        })
+        self.assertTrue(out["valid"])
+        self.assertEqual(out["widget"]["id"], "custom")
+        self.assertTrue(out["widget"]["uid"].startswith("ai_"))
+        for g in f.graders:
+            self.assertIsNone(g(inp, out))
+        bad = f.refine(inp, {"widget_id": "nonexistent", "width": 1, "settings": [], "explanation": ""})
+        self.assertFalse(bad["valid"])
+        with patch("services.ai.complete", return_value=(out, {"model": "m", "seconds": 0.3})):
+            resp = self.client.post("/api/dashboard/ai-widget", json={"description": "bar chart of rollouts by owner"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()["draft"]["valid"])
 
     def test_handover_brief_endpoint_and_graders(self):
         from services.ai import FEATURES
@@ -227,5 +269,5 @@ class NewAIFeaturesTestCase(unittest.TestCase):
         resp = self.client.get("/api/ai/capabilities")
         self.assertEqual(resp.status_code, 200)
         body = resp.get_json()
-        for k in ("po_extract", "doc_review_check", "rule_draft", "ask_portfolio", "handover_brief"):
+        for k in ("po_extract", "doc_review_check", "rule_draft", "ask_portfolio", "handover_brief", "widget_draft"):
             self.assertIsInstance(body[k], bool)

@@ -888,7 +888,7 @@ export const saveTemplateTasks = (templateId: number, tasks: TemplateTaskInput[]
 
 // ---- Wave 2 & 3 on-demand AI helpers (routes/ai.py) ----
 export type AICapabilities = {
-  po_extract: boolean; doc_review_check: boolean; rule_draft: boolean; ask_portfolio: boolean; handover_brief: boolean
+  po_extract: boolean; doc_review_check: boolean; rule_draft: boolean; ask_portfolio: boolean; handover_brief: boolean; widget_draft: boolean
 }
 export const aiCapabilities = () => getJson<AICapabilities>("/api/ai/capabilities")
 
@@ -915,8 +915,25 @@ export type AIRuleDraft = {
 export const draftRuleWithAI = (description: string) =>
   post<{ ok: true; draft: AIRuleDraft; model: string; seconds: number }>("/api/settings/rules/ai-draft", { description })
 
-export type PortfolioAskSource = { n: number; id: number; name: string; client: string; rag: string; stage: string; href: string }
-export type PortfolioAskResult = { question: string; answer: string; found: boolean; sources: PortfolioAskSource[] }
+export type PortfolioAskSource = {
+  n: number; id: number; name: string; client: string; rag: string; stage: string; href: string
+  owner?: string; target?: string; days_late?: number; open_tasks?: number; over_sla?: boolean
+}
+export type GenerativeBlock =
+  | { kind: "kpi_strip"; title: string; kpis: { label: string; value: string; tone: "default" | "ok" | "warn" | "bad" }[] }
+  | { kind: "rollout_table"; title: string; rows: PortfolioAskSource[] }
+  | { kind: "bar_chart"; title: string; bars: { label: string; value: number }[] }
+  | { kind: "risk_list"; title: string; items: { text: string; name: string | null; href: string | null }[] }
+  | { kind: "cta_link"; title: string; label: string; href: string }
+export type PortfolioAction = {
+  kind: "add_task" | "add_raid" | "chase_email"
+  project_id: number; project_name: string; href: string
+  title: string; stage: string; raid_kind: "risk" | "issue" | "decision" | "blocker"; impact: "low" | "medium" | "high"; detail: string
+}
+export type PortfolioAskResult = {
+  question: string; answer: string; found: boolean; sources: PortfolioAskSource[]
+  blocks?: GenerativeBlock[]; suggested_actions?: PortfolioAction[]
+}
 export const askPortfolio = (question: string) =>
   post<{ ok: true; result: PortfolioAskResult; model: string; seconds: number }>("/api/ai/ask-portfolio", { question })
 
@@ -925,3 +942,9 @@ export type HandoverBrief = {
 }
 export const fetchHandoverBrief = (projectId: number, body: { purpose: "handover" | "gate_override"; target_stage?: string; gate_reasons?: string[] }) =>
   post<{ ok: true; brief: HandoverBrief; model: string; seconds: number }>(`/api/projects/${projectId}/ai/handover-brief`, body)
+
+export type AIWidgetDraft = {
+  valid: boolean; widget: { id: string; w: number; settings: Record<string, unknown>; uid?: string } | null; title: string; explanation: string
+}
+export const draftWidgetWithAI = (description: string) =>
+  post<{ ok: true; draft: AIWidgetDraft; model: string; seconds: number }>("/api/dashboard/ai-widget", { description })
