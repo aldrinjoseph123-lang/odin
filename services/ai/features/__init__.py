@@ -20,3 +20,4 @@ from services.ai.features import doc_review_check  # noqa: F401
 from services.ai.features import rule_draft  # noqa: F401
 from services.ai.features import ask_portfolio  # noqa: F401
 from services.ai.features import handover_brief  # noqa: F401
+from services.ai.features import widget_draft  # noqa: F401

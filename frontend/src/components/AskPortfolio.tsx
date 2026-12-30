@@ -7,9 +7,11 @@ import { Tag } from "@/components/ui/tag"
 import { Notice } from "@/components/Notice"
 import { ApiError, askPortfolio, type PortfolioAskResult } from "@/lib/api"
 import { useAICaps } from "@/lib/useAICaps"
+import { GenerativeBlocks } from "@/components/GenerativeBlocks"
 
 // Cross-portfolio Q&A for staff on the Dashboard: grounded in live DB rows &
-// aggregates across the user's visible open rollouts, citing rollout links.
+// aggregates across the user's visible open rollouts, citing rollout links and
+// rendering schema-driven UI blocks & preview-only action cards.
 export function AskPortfolio() {
   const caps = useAICaps()
   const [q, setQ] = useState("")
@@ -66,6 +68,7 @@ export function AskPortfolio() {
                 ))}
               </ul>
             )}
+            <GenerativeBlocks blocks={result.blocks} actions={result.suggested_actions} />
             {!result.found && <p className="mt-1 text-[12px] text-muted-foreground">The portfolio records do not fully answer this; nothing was guessed.</p>}
           </div>
         )}

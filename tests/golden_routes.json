@@ -37,6 +37,7 @@
     "GET /api/calendar": "401 200 200 200 200 200 200 200",
     "POST /api/client-errors": "204 204 204 204 204 204 204 204",
     "GET /api/dashboard": "401 200 200 200 200 403 403 403",
+    "POST /api/dashboard/ai-widget": "401 400 400 400 400 403 403 403",
     "DELETE /api/dashboard/layout": "401 200 200 200 200 200 200 200",
     "PUT /api/dashboard/layout": "401 400 400 400 400 400 400 400",
     "PUT /api/dashboard/layout/default": "401 400 403 403 403 403 403 403",

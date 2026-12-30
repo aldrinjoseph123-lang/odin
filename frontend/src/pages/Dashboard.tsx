@@ -14,6 +14,8 @@ import { TeamStack } from "@/components/TeamStack"
 import { WorkloadRows } from "@/components/WorkloadRows"
 import { SinceRows } from "@/components/SinceLastLooked"
 import { AskPortfolio } from "@/components/AskPortfolio"
+import { DashboardWidgetAI } from "@/components/DashboardWidgetAI"
+import { useAICaps } from "@/lib/useAICaps"
 import { hrs, weekLabel } from "@/lib/workload"
 import { Ago } from "@/components/Ago"
 import { PageSkeleton, LoadError } from "@/components/PageSkeleton"
@@ -743,6 +745,7 @@ function useColumns() {
 }
 
 export default function Dashboard({ user }: { user: User }) {
+  const caps = useAICaps()
   const [updatedAt, setUpdatedAt] = useState<string>(() => new Date().toISOString())
   // customising: every change saves at once (typing settles first), with an Undo
   const [dragging, setDragging] = useState<string | null>(null)
@@ -849,6 +852,9 @@ export default function Dashboard({ user }: { user: User }) {
           <Popover>
             <PopoverTrigger render={<button type="button" />} className={pill}><Plus className="h-3.5 w-3.5" /> Add widget</PopoverTrigger>
             <PopoverContent align="end" className="w-80 p-2 text-[13px]">
+              {user.kind !== "external" && caps.widget_draft && (
+                <DashboardWidgetAI onPin={(item) => commit((l) => (l.some((x) => x.id === item.id && !item.uid) ? l : [...l, item]), "Widget added.")} />
+              )}
               <ul className="grid grid-cols-1 gap-1">
                 {[...hidden, ...repeatable].map((w) => (
                   <li key={w.id}><button type="button" onClick={() => add(w)} className="grid grid-cols-1 w-full gap-1 rounded-lg px-3 py-2 text-left hover:bg-muted">

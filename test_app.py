@@ -5673,7 +5673,16 @@ ANSWERS["You translate a plain-English automation request"] = json.dumps({
                  "impact": "", "field_id": 0, "value": ""}],
     "notes": ""})
 ANSWERS["You answer a staff member's question about their visible rollout portfolio"] = json.dumps({
-    "answer": "Firewall refresh [1] is off track due to an open blocker waiting for shipment.", "sources": [1], "found": True})
+    "answer": "Firewall refresh [1] is off track due to an open blocker waiting for shipment.",
+    "sources": [1],
+    "found": True,
+    "blocks": [{"kind": "rollout_table", "title": "At risk", "kpis": [], "rollout_ns": [1], "bars": [], "risks": [], "label": "", "rollout_n": 0, "path": ""}],
+    "suggested_actions": [{"kind": "add_task", "rollout_n": 1, "title": "Confirm shipment ETA", "stage": "Deployment", "raid_kind": "", "impact": "", "detail": "Follow up with carrier"}]})
+ANSWERS["You translate a plain-English dashboard widget request"] = json.dumps({
+    "widget_id": "custom", "width": 1,
+    "settings": [{"key": "title", "value": "Rollouts by owner"}, {"key": "measure", "value": "rollouts_by_owner"},
+                 {"key": "chart", "value": "bar"}, {"key": "top", "value": "6"}],
+    "explanation": "Created a custom bar chart widget grouped by owner."})
 ANSWERS["You prepare a concise internal handover or stage-gate briefing"] = json.dumps({
     "headline": "Design stage waiting on customer approval before Deployment.",
     "current_state": "Two tasks remain open in Design; schedule is 3 days late.",

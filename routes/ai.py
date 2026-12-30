@@ -412,8 +412,8 @@ def api_ai_capabilities():
     """Which on-demand AI helpers are currently open for this staff session."""
     from services.ai import gate
     if session.get("kind") == "external":
-        return jsonify(po_extract=False, doc_review_check=False, rule_draft=False, ask_portfolio=False, handover_brief=False)
-    keys = ("po_extract", "doc_review_check", "rule_draft", "ask_portfolio", "handover_brief")
+        return jsonify(po_extract=False, doc_review_check=False, rule_draft=False, ask_portfolio=False, handover_brief=False, widget_draft=False)
+    keys = ("po_extract", "doc_review_check", "rule_draft", "ask_portfolio", "handover_brief", "widget_draft")
     return jsonify(**{k: gate(k) is None for k in keys})
 
 
@@ -561,3 +561,22 @@ def api_ai_handover_brief(project_id):
         return _ai_error_response(exc)
     audit_log("ai_handover_brief", "project", project_id, project["name"], f"purpose={given['purpose']} model={meta['model']}")
     return jsonify(ok=True, brief=out, model=meta["model"], seconds=meta["seconds"])
+
+
+@app.route("/api/dashboard/ai-widget", methods=["POST"])
+@permission_required("view_board")
+def api_ai_widget_draft():
+    """Draft a validated dashboard widget config from plain English without saving it."""
+    from services.ai import complete
+    from services.ai.client import AIError
+    if session.get("kind") == "external":
+        abort(403)
+    desc = str(json_body().get("description") or "").strip()[:300]
+    if len(desc) < 5:
+        return jsonify(error="Describe the widget you want first"), 400
+    try:
+        out, meta = complete("widget_draft", given={"description": desc})
+    except AIError as exc:
+        return _ai_error_response(exc)
+    audit_log("ai_widget_draft", "dashboard", None, "widget", f"valid={out['valid']} model={meta['model']}")
+    return jsonify(ok=True, draft=out, model=meta["model"], seconds=meta["seconds"])

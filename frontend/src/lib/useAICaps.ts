@@ -7,6 +7,7 @@ const OFF: AICapabilities = {
   rule_draft: false,
   ask_portfolio: false,
   handover_brief: false,
+  widget_draft: false,
 }
 
 let cached: { at: number; value: AICapabilities } | null = null
