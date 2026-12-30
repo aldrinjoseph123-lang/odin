@@ -344,3 +344,68 @@ class NewAIFeaturesTestCase(unittest.TestCase):
             smoke_failed = db.execute("SELECT COUNT(*) FROM ai_checks WHERE kind = 'smoke' AND state = 'failed'").fetchone()[0]
             self.assertEqual(smoke_failed, 0)
 
+    def test_validate_all_only_missing_skips_passed_and_route(self):
+        from services.ai import FEATURES, prompt_of
+        from services.ai.health import _record, validate_all
+        keys = list(FEATURES.keys())
+        first, rest = FEATURES[keys[0]], keys[1:]
+        cfg = {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "models/gemini-3.6-flash",
+               "key": "k", "timeout": 120, "allow_external": True, "reasoning_effort": "low"}
+        fp = f"{cfg['model']}@None"
+        up = {"state": "up", "model": cfg["model"], "fingerprint": fp}
+        with self.app.app_context():
+            db = db_module.get_db()
+            _record(db, None, "smoke", "passed", seconds=0.5, model=cfg["model"], fp=fp)
+            _record(db, None, "feature", "passed", first.key, 0.5, model=cfg["model"], fp=fp, prompt_hash=prompt_of(first)[1])
+            seen = []
+            def fake_run(feature, inputs, cfg, log=None):
+                seen.append(feature.key)
+                return {}, {"model": cfg["model"], "seconds": 0.2, "prompt_hash": prompt_of(feature)[1]}
+            with patch("services.ai.health.config", return_value=cfg), \
+                    patch("services.ai.health.heartbeat", return_value=up), \
+                    patch("services.ai.health.chat") as mock_chat, \
+                    patch("services.ai.health.run", side_effect=fake_run), \
+                    patch("services.ai.health.validate_feature", side_effect=lambda db, f, cfg, fp, run_id=None: (seen.append(f.key), "passed")[1]), \
+                    patch("time.sleep"):
+                res = validate_all(db, only_missing=True)
+            mock_chat.assert_not_called()
+            self.assertTrue(res["ok"])
+            self.assertNotIn(first.key, seen)
+            self.assertEqual(seen, rest)
+            self.assertEqual(res["skipped_passed"], 1)
+            # Route sets only_missing in queued payload
+        with patch("services.ai.status", return_value={"state": "up"}):
+            resp = self.client.post("/settings/ai/validate", data={"only_missing": "1"})
+        self.assertEqual(resp.status_code, 302)
+        with self.app.app_context():
+            import json
+            raw = db_module.get_db().execute("SELECT payload FROM ai_jobs WHERE kind = 'validate' ORDER BY id DESC LIMIT 1").fetchone()[0]
+            self.assertTrue(json.loads(raw).get("only_missing"))
+
+    def test_work_once_paces_and_requeues_background_jobs_on_429(self):
+        import json
+        from services.ai.client import AIError
+        from services.ai.health import WORKER_LAST_KEY, _now, _put, queue, work_once
+        pid = self._create_project("Gamma")
+        cfg = {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "models/gemini-3.6-flash",
+               "key": "k", "timeout": 120, "allow_external": True, "reasoning_effort": "low"}
+        sleeps = []
+        with self.app.app_context():
+            db = db_module.get_db()
+            _put(db, WORKER_LAST_KEY, _now())
+            jid = queue(db, "feature", feature="weekly_words", project_id=pid)
+            with patch("services.ai.health.config", return_value=cfg), \
+                    patch("services.ai.health.run_feature_job", side_effect=AIError("rate limited (HTTP 429)", "rate_limit")), \
+                    patch("time.sleep", side_effect=sleeps.append):
+                self.assertEqual(work_once(db), jid)
+            self.assertEqual(len(sleeps), 1)
+            self.assertGreater(sleeps[0], 0)
+            row = db.execute("SELECT status, payload FROM ai_jobs WHERE id = ?", (jid,)).fetchone()
+            self.assertEqual(row[0], "queued")
+            p = json.loads(row[1])
+            self.assertEqual(p["rate_limit_retries"], 1)
+            self.assertTrue(p["not_before"])
+            # Cooling down: work_once leaves it alone until not_before passes
+            self.assertIsNone(work_once(db))
+
+

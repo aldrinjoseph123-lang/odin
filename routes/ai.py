@@ -106,9 +106,14 @@ def settings_ai_validate():
     if status()["state"] == "off":
         flash("Switch AI on and set the server address first", "error")
         return redirect(url_for("settings_section", section="ai"))
-    job = queue(get_db(), "validate", payload={"reason": "asked for in Settings"}, actor=session.get("user_name"))
+    only_missing = request.form.get("only_missing") in ("1", "on", "true")
+    payload = {"reason": "retry of unvalidated and failed features" if only_missing else "asked for in Settings"}
+    if only_missing:
+        payload["only_missing"] = True
+    job = queue(get_db(), "validate", payload=payload, actor=session.get("user_name"))
     audit_log("validate_ai", "settings", job, "ai")
-    flash("Validation queued. It runs every feature on its test rollout; this page updates as it goes.")
+    flash("Validation queued for unvalidated and failed features only; this page updates as it goes." if only_missing
+          else "Validation queued. It runs every feature on its test rollout; this page updates as it goes.")
     return redirect(url_for("settings_section", section="ai"))
 
 

@@ -122,6 +122,9 @@ function Status({ view, busy, send }: { view: AIView; busy: boolean; send: Send 
   const stale = aiStale(s, view.scheduler_alive)
   const job = view.jobs[0]
   const running = job && (job.status === "queued" || job.status === "running")
+  const hasPassed = view.features.some((f) => f.state === "passed" || f.state === "slow")
+  const missingCount = view.features.filter((f) => f.state !== "passed" && f.state !== "slow").length
+  const skippedPassed = Number((job?.result as { skipped_passed?: number } | undefined)?.skipped_passed ?? 0)
   return (
     <Panel title="Status" hint="the heartbeat asks the server which model it runs; no model work">
       <div className="grid grid-cols-1 gap-3 text-[13px]">
@@ -151,12 +154,15 @@ function Status({ view, busy, send }: { view: AIView; busy: boolean; send: Send 
         )}
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
           <Button size="sm" variant="outline" disabled={busy || running || s.state === "off"} onClick={() => send("/settings/ai/validate")}>Validate now</Button>
+          {hasPassed && missingCount > 0 && (
+            <Button size="sm" variant="outline" disabled={busy || running || s.state === "off"} onClick={() => send("/settings/ai/validate", { only_missing: "1" })}>Retry unvalidated ({missingCount})</Button>
+          )}
           {job && <span className="text-[13px] text-muted-foreground">{
             job.status === "queued" ? <>Validation waiting to start (asked <Ago iso={job.created_at} />)…</>
               : job.status === "running" ? <>Validating every feature on its test rollout (started {job.started_at ? <Ago iso={job.started_at} /> : "now"})…</>
                 : job.status === "failed" ? <>Last validation stopped: {job.error}</>
                   : job.result && !job.result.ok ? <>Last validation <Ago iso={job.finished_at ?? job.created_at} />: {job.result.reason}</>
-                    : <>Last validation <Ago iso={job.finished_at ?? job.created_at} />{job.result?.model ? <> on <span className="font-mono">{job.result.model}</span></> : null}.{job.payload?.reason ? ` Started because ${job.payload.reason}.` : ""}</>
+                    : <>Last validation <Ago iso={job.finished_at ?? job.created_at} />{job.result?.model ? <> on <span className="font-mono">{job.result.model}</span></> : null}.{skippedPassed > 0 ? ` Skipped ${skippedPassed} already passed.` : ""}{job.payload?.reason ? ` Started because ${job.payload.reason}.` : ""}</>
           }</span>}
         </div>
       </div>
