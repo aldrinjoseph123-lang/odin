@@ -26,7 +26,7 @@ describe("RepeatPicker", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Repeat until" }), "date")
     expect(onChange).toHaveBeenLastCalledWith({ repeat: "fortnightly", until: "2026-10-20" })   // starts at the due date: never before it
     rerender(<RepeatPicker value={{ repeat: "fortnightly", until: "2026-12-01" }} due="2026-10-20" onChange={onChange} />)
-    expect(screen.getByRole("button", { name: /^Repeat until: (?!not set)/ })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^Repeat until: (?!Pick a date)/ })).toBeInTheDocument()
     await user.selectOptions(screen.getByRole("combobox", { name: "Repeats" }), "")
     expect(onChange).toHaveBeenLastCalledWith({ repeat: "", until: "" })
   })

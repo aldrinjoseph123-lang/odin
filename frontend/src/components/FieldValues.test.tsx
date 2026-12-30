@@ -34,7 +34,7 @@ describe("custom field values", () => {
     expect(screen.getByRole("combobox", { name: "Region" })).toHaveValue("UAE")
     expect(screen.getByRole("spinbutton", { name: "Seats" })).toHaveValue(1200)
     expect(screen.getByRole("combobox", { name: "Live" })).toHaveValue("yes")
-    expect(screen.getByRole("button", { name: "Go-live: not set" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Go-live: Pick a date" })).toBeInTheDocument()
     expect(screen.getByRole("textbox", { name: "Ticket" })).toHaveValue("CHG-1")
   })
 
