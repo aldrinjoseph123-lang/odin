@@ -2759,7 +2759,9 @@ class ContactsAndProjectMetaTestCase(unittest.TestCase):
         self.assertEqual(c.get("/api/kibana").status_code, 404)   # removed 13 Oct 2026
 
     def test_my_work_people_and_a_note_to_a_colleague(self):
-        from datetime import date as _date
+        from policies import local_today
+        with app_module.app.app_context():
+            today = local_today()
         self.new_project(name="Mine", client="C", target_end_date="2020-01-01")
         self.new_project(name="Theirs", client="C", target_end_date="2099-01-01")
         pm = self._make_user("pm", "Member")
@@ -2769,8 +2771,8 @@ class ContactsAndProjectMetaTestCase(unittest.TestCase):
             db.execute("INSERT INTO project_participants (project_id, user_id, role, added_by, added_at) VALUES (1, ?, 'Sales', 1, datetime('now'))", (pm,))
             db.commit()
         self.client.post("/projects/1/tasks", data={"title": "Late one", "assignee_id": pm, "due_date": "2020-01-01"})
-        self.client.post("/projects/1/tasks", data={"title": "Soon one", "assignee_id": pm, "due_date": (_date.today() + timedelta(days=2)).isoformat()})
-        self.client.post("/projects/2/tasks", data={"title": "Done one", "assignee_id": pm, "due_date": _date.today().isoformat()})
+        self.client.post("/projects/1/tasks", data={"title": "Soon one", "assignee_id": pm, "due_date": (today + timedelta(days=2)).isoformat()})
+        self.client.post("/projects/2/tasks", data={"title": "Done one", "assignee_id": pm, "due_date": today.isoformat()})
         self.client.post("/projects/2/tasks/3/toggle")
         c, csrf = self._api_client("pm", STRONG_PASSWORD)
         w = c.get("/api/my-work").get_json()
@@ -6132,11 +6134,14 @@ class AIAlertsTestCase(AITestBase):
             return {k: [p["name"] for p in v] for k, v in build_alerts(rows).items()}
 
     def test_each_bottleneck_fires_past_its_wait_and_not_before(self):
-        from datetime import date, timedelta
+        from datetime import timedelta
+        from policies import local_today
         self._project()
         with patch("graph.send_mail", return_value=(False, "not configured")):
             self.client.post("/projects/1/participants/invite", data={"email": "ann@c.example", "name": "Ann", "role": "Customer"})
-        ago = lambda n: (date.today() - timedelta(days=n)).isoformat()   # noqa: E731
+        with self._ctx():
+            today = local_today()
+        ago = lambda n: (today - timedelta(days=n)).isoformat()   # noqa: E731
         with self._db() as con:
             stage = con.execute("SELECT stage FROM projects WHERE id = 1").fetchone()[0]
             ann = con.execute("SELECT id FROM users WHERE email = 'ann@c.example'").fetchone()[0]
@@ -6273,7 +6278,8 @@ class ChaseDraftTestCase(AITestBase):
     isolate_features = False
 
     def test_what_is_waiting_and_the_graders(self):
-        from datetime import date, timedelta
+        from datetime import timedelta
+        from policies import local_today
         from services.ai.client import AIError
         from services.ai.features.chase_draft import FEATURE, fixture, gather, options
         good = json.loads(CHASE_GOOD)
@@ -6281,6 +6287,7 @@ class ChaseDraftTestCase(AITestBase):
         self.assertTrue(FEATURE.graders[1](fixture(), {**good, "body": good["body"] + " This is urgent!"}))
         self.client.post("/projects/new", data={"po_document": (io.BytesIO(b"%PDF-1.4 fake PO bytes"), "po.pdf"), "name": "Waiting", "client": "C"})
         with self._ctx():
+            today = local_today()
             self.assertEqual(options(1)["waiting"], [])
             with self.assertRaises(AIError) as e:
                 gather(project_id=1)
@@ -6291,9 +6298,9 @@ class ChaseDraftTestCase(AITestBase):
             stage = con.execute("SELECT stage FROM projects WHERE id = 1").fetchone()[0]
             ann = con.execute("SELECT id FROM users WHERE email = 'ann@c.example'").fetchone()[0]
             con.execute("INSERT INTO stage_approvals (project_id, stage, status, requested_by, requested_at) VALUES (1, ?, 'pending', 'admin', ?)",
-                        (stage, (date.today() - timedelta(days=9)).isoformat()))
+                        (stage, (today - timedelta(days=9)).isoformat()))
             con.execute("INSERT INTO tasks (project_id, title, due_date, assignee_id, created_at, created_by) VALUES (1, 'Send the log samples', ?, ?, ?, 'admin')",
-                        ((date.today() - timedelta(days=4)).isoformat(), ann, date.today().isoformat()))
+                        ((today - timedelta(days=4)).isoformat(), ann, today.isoformat()))
         with self._ctx():
             facts = gather(project_id=1)
         self.assertEqual(facts["customer_contact"], "Ann Lee")
