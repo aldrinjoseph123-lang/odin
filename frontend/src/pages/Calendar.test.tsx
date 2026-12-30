@@ -16,7 +16,7 @@ beforeEach(() => localStorage.clear())
 
 describe("Calendar", () => {
   it("draws the month with bars, chips, a cap per day and the day panel", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("September 2026")
     expect(screen.getAllByRole("link", { name: /EDR Rollout - Globex/ }).length).toBeGreaterThan(0)   // the span's bars
@@ -36,7 +36,7 @@ describe("Calendar", () => {
   })
 
   it("Enter on a movable task opens its rollout; Move picks a new due date from the keyboard", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     const chip = (await screen.findAllByRole("button", { name: /^Task, late: Task 1,/ }))[0]
     chip.focus(); await user.keyboard("{Enter}")
@@ -53,7 +53,7 @@ describe("Calendar", () => {
   })
 
   it("Week: the week's rollouts and every item per day, today tinted; back to Month lands on the week's month (P3-50, P3-34)", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount(true, "/board?view=calendar&month=2026-03&cal=week&week=2026-09-09")
     expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("7 Sep – 13 Sep 2026")
     expect(screen.getByRole("group", { name: "Rollouts running this week" })).toHaveTextContent("EDR Rollout - Globex")
@@ -63,7 +63,7 @@ describe("Calendar", () => {
   })
 
   it("Agenda (wide): a heading per day with anything; the mode is remembered (advice B1)", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("radio", { name: "Agenda" }))
     expect(screen.getByRole("heading", { level: 3, name: /10 Sep/ })).toBeInTheDocument()
@@ -74,7 +74,7 @@ describe("Calendar", () => {
   })
 
   it("a milestone is a diamond on its day, missed in words when its day passed, with its own layer", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     expect(await screen.findByRole("link", { name: /^Milestone, missed: Pilot go-live/ })).toBeInTheDocument()   // 17 Sep, today is 29 Sep
     vi.mocked(api.calendar).mockResolvedValueOnce({ ...calendarData, milestones: [{ ...calendarData.milestones[0], done: 1, day: "2026-09-30" }] })

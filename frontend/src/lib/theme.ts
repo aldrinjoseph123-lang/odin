@@ -16,7 +16,9 @@ const media = typeof matchMedia === "function" ? matchMedia("(prefers-color-sche
 // One source of truth for the client (review P2-33): the header button and the
 // Account page both read and write it, so neither keeps a stale copy.
 const stored = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
-let current: { theme: Theme; accent: Accent } = { theme: (stored("odin.theme") as Theme) || "system", accent: (stored("odin.accent") as Accent) || "blue" }
+const validTheme = (v: string | null): Theme => (v && THEMES.includes(v as Theme) ? v as Theme : "system")
+const validAccent = (v: string | null): Accent => (v && ACCENTS.some((a) => a.key === v) ? v as Accent : "blue")
+let current: { theme: Theme; accent: Accent } = { theme: validTheme(stored("odin.theme")), accent: validAccent(stored("odin.accent")) }
 const subs = new Set<() => void>()
 
 function paint(theme: Theme, accent: Accent) {
@@ -43,7 +45,7 @@ export function useAppearance() {
 // The saved choice from the server (the session's user): applied unless the
 // header button has a newer one still waiting to be saved.
 let saving: number | undefined
-export function syncAppearance(theme: Theme, accent: Accent) { if (saving === undefined) applyTheme(theme, accent) }
+export function syncAppearance(theme: Theme, accent: Accent) { if (saving === undefined) applyTheme(validTheme(theme), validAccent(accent)) }
 
 // The header button: paint at once, save once the clicking stops, so three
 // clicks are one POST and one audit row, not three.
@@ -66,6 +68,15 @@ export function flushAppearance(keepalive = false) {
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => void flushAppearance(true))
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void flushAppearance(true) })
+  // Paper is always light: strip .dark while printing so shadcn dark: utilities stay legible on white paper.
+  let wasDark = false
+  window.addEventListener("beforeprint", () => {
+    wasDark = document.documentElement.classList.contains("dark")
+    if (wasDark) document.documentElement.classList.remove("dark")
+  })
+  window.addEventListener("afterprint", () => {
+    if (wasDark) { document.documentElement.classList.add("dark"); wasDark = false }
+  })
 }
 
 export const isDark = () => document.documentElement.dataset.theme === "dark"

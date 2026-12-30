@@ -10,6 +10,14 @@ How to add one: date it, say what was decided and why in a sentence, link the de
 Dates are the day the owner decided, not the day it shipped; the release it shipped in
 is in the change log (Settings → System map & changes).
 
+## November 2026
+
+- **14 Nov**: No CAPTCHA on the public forms (sign-in, reset, emailed link, join): Odin keeps its lockouts, per-address limits and mail caps as the bot defence, and no third-party script enters the app. Asked after the 9 Nov security audit. Where: `DEPLOY.md` "Behind Cloudflare".
+- **14 Nov**: No malware scanner for uploads: type and content checks stay (now including a plain-text check for txt, csv and eml), outside uploads are held for staff review, every file downloads rather than opens in the browser, and staff machines' own antivirus is the scan. Declined: a ClamAV container (about 1 GB of memory, a new service). Where: `security.py` `content_matches_extension`.
+- **14 Nov**: Two audit items are accepted as they are. The version stays visible to anonymous visitors in `/api/session`, because an open sign-in page uses it to notice a release and reload. The content security policy keeps inline styles (`style-src 'unsafe-inline'`), because React's style attributes need them; scripts stay locked to this origin and a per-response nonce. Where: `routes/api.py` `api_session`, `security.py` `CSP`.
+- **14 Nov**: The 9 Nov audit against a 19-point backend checklist is closed by v2.1.1: plain HTTP is redirected, drafts belong to the person who typed them, the read API is rate limited, and cross-rollout access has a permanent test. The security review run for it found that a customer's decline could be walked round by moving back a stage: a declined stage now holds every move out of it, a move back included. Where: system map loopholes 85 to 88, `test_v2_isolation.py`, `services/gates.py`.
+- **2 Nov**: v2.1.0 is released on the owner's word ("merge it now"): a named approver per rollout and a decline that pauses the stage, stalled repeating tasks, evidence kept when a signed-off rollout is deleted, and the page states (sign-out keeps typed work, 403s that say why, offline banner, slow-load line). Where: `docs/RELEASING.md`, the change log.
+
 ## October 2026
 
 - **16 Oct**: Moving past a stage gate is for an Admin and, while policy `gate_override` says so (the default), the rollout's project manager, always with a typed reason; it is audited and kept in the stage history as a staff note. The vendor link never overrides, and the customer never sees gate internals. Where: `services/gates.py`, PRODUCT.md "Stage gates".

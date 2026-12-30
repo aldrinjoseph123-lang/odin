@@ -1,9 +1,9 @@
 {
  "items": [
-  "db: drop is_customer_on, replaced by services.approvals.is_approver",
-  "Approvals: one named approver per rollout; a customer decline pauses the stage"
+  "Read API: a rate limit per token; text uploads must read as text",
+  "Drafts belong to the person who typed them"
  ],
  "show": false,
  "title": "",
- "version": "2.1.0"
+ "version": "2.1.1"
 }

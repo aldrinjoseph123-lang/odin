@@ -146,6 +146,7 @@ function SignForm({ who, client, counter, onDone, busy, setBusy, id, version, ca
     catch (x) { setErr(x instanceof ApiError ? x.message : "That did not go through") } finally { setBusy(false) }
   }
   async function reject() {
+    if (!(await askConfirm("Send this sign-off back? The project manager will be notified and will send a revised version.", "Send back"))) return
     setBusy(true); setErr(null)
     try { await rejectSignoff(id, version, comment); onDone("Sent back with your comments. The project manager will send a new version.") }
     catch (x) { setErr(x instanceof ApiError ? x.message : "That did not go through") } finally { setBusy(false) }
@@ -157,13 +158,13 @@ function SignForm({ who, client, counter, onDone, busy, setBusy, id, version, ca
           onKeyDown={(e) => submitKey(e, () => { if (comment.trim() && !busy) void reject() })} />
       </Field>
       {err && <Notice bad>{err}</Notice>}
-      <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => setRejecting(false)} disabled={busy}>Back</Button>
+      <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => { setErr(null); setRejecting(false) }} disabled={busy}>Back</Button>
         <Button size="sm" variant="outline" className="ml-auto" onClick={reject} loading={busy} disabled={!comment.trim()}>Send back</Button></div>
     </div>
   )
   return (
     <form onSubmit={submit} className="grid grid-cols-1 gap-3">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Field label="Full name"><Input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
         <Field label="Title"><Input maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" placeholder="e.g. IT Director" /></Field>
       </div>
@@ -177,7 +178,7 @@ function SignForm({ who, client, counter, onDone, busy, setBusy, id, version, ca
       {/* a disabled button says what it waits for (WCAG 3.3.1), and the reason is tied to it */}
       {missing.length > 0 && <p id="sign-missing" className="text-[12px] text-muted-foreground">To {counter ? "countersign" : "sign"}: {missing.join(", ")}.</p>}
       <Button type="submit" loading={busy} disabled={missing.length > 0} aria-describedby={missing.length ? "sign-missing" : undefined}><FileSignature className="h-4 w-4" /> {counter ? "Countersign" : "Sign"}</Button>
-      {canReject && <button type="button" onClick={() => setRejecting(true)} className="text-[13px] text-muted-foreground hover:text-foreground hover:underline">I can't sign this yet</button>}
+      {canReject && <button type="button" onClick={() => { setErr(null); setRejecting(true) }} className="text-[13px] text-muted-foreground hover:text-foreground hover:underline">I can't sign this yet</button>}
     </form>
   )
 }
@@ -205,7 +206,7 @@ function SignerLink({ id, version, name }: { id: number; version: number; name: 
   )
 }
 
-function Composer({ d, id, onSent, template, onTemplate }: { d: SignoffData; id: number; onSent: (m: string) => void; template: number | null; onTemplate: (t: number | null) => void }) {
+function Composer({ d, id, onSent, onDirty, template, onTemplate }: { d: SignoffData; id: number; onSent: (m: string) => void; onDirty?: (dirty: boolean) => void; template: number | null; onTemplate: (t: number | null) => void }) {
   const draft = d.draft!
   const cand = d.candidates!
   const [summary, setSummary] = useState(draft.summary)
@@ -220,6 +221,7 @@ function Composer({ d, id, onSent, template, onTemplate }: { d: SignoffData; id:
   const [err, setErr] = useState<string | null>(null)
   const dirty = summary !== draft.summary || outstanding !== draft.outstanding.join("\n") || terms !== draft.terms.join("\n") || delivered !== draft.delivered.join("\n")
   useUnsavedGuard(dirty && !busy)
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false) }, [dirty, onDirty])
   const unmarked = draft.scope.filter((x) => x.status === "agreed").length
   const who = cand.signers.find((s) => s.id === signer)
   async function send() {
@@ -227,7 +229,7 @@ function Composer({ d, id, onSent, template, onTemplate }: { d: SignoffData; id:
     setBusy(true); setErr(null)
     try {
       const r = await sendSignoff(id, { summary, delivered: toLines(delivered), outstanding: toLines(outstanding), terms: toLines(terms), signer_id: signer, counter_id: counter, template_id: template, ai_suggestion: aiDraft })
-      onSent(`Version ${r.version} sent to ${who?.name}. They get the link by email when mail is set up; otherwise make a one-time link below and pass it on.`)
+      onSent(`Version ${r.version} sent to ${who?.name}. Odin emails them a one-time sign-in link when mail is set up; if mail is down, upload a signed paper copy instead.`)
     } catch (x) { setErr(x instanceof ApiError ? x.message : "That did not send"); setConfirming(false) } finally { setBusy(false) }
   }
   return (
@@ -270,7 +272,7 @@ function Composer({ d, id, onSent, template, onTemplate }: { d: SignoffData; id:
               {cand.signers.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.role}</option>)}
             </select>
           </Field>
-          {cand.signers.length === 0 && <p className="text-[12px] text-muted-foreground">Invite the customer's contact on the <Link to={`/projects/${id}`} className="underline">rollout page</Link> (Team › Invite, role Customer). They sign with a one-time link: by email when mail is set up, or one you pass on.</p>}
+          {cand.signers.length === 0 && <p className="text-[12px] text-muted-foreground">Invite the customer's contact on the <Link to={`/projects/${id}`} className="underline">rollout page</Link> (Team › Invite, role Customer). They sign with a one-time link emailed directly to them; if mail is unavailable, upload a signed paper copy instead.</p>}
           <Field label="Countersigns for us">
             <select className={field} value={counter} onChange={(e) => setCounter(e.target.value ? Number(e.target.value) : "")}>
               {cand.countersigners.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.role}</option>)}
@@ -302,6 +304,7 @@ export default function Signoff(_props: { user: User }) {
   const [dialog, setDialog] = useState<"upload" | "waive" | null>(null)
   const [reason, setReason] = useState("")
   const [dialogErr, setDialogErr] = useState<string | null>(null)
+  const [composerDirty, setComposerDirty] = useState(false)
   // a failed refresh keeps the page; an error clears on the next success (review P2-29)
   const { data: d, error: failed, reload: load } = useLoad(`signoff:${id}:${v}:${template}`, () => signoff(id, v, template))
   useEffect(() => { if (d) document.title = `Sign-off · ${d.project.name} · Odin` }, [d])
@@ -311,7 +314,7 @@ export default function Signoff(_props: { user: User }) {
   const cur = d.current
   // a version set aside when the rollout was reopened closes nothing: the manager sends a new one
   const composing = d.can.manage && !!d.draft && (!cur || cur.status === "rejected" || cur.status === "withdrawn" || !!cur.superseded_at) && !v
-  const done = (m: string) => { toast(m); setParams({}, { replace: true }); void load() }
+  const done = (m: string) => { toast(m); setComposerDirty(false); setParams({}, { replace: true }); void load() }
   async function act(fn: () => Promise<unknown>, message: string) {
     setBusy(true)
     try { await fn(); done(message) } catch (e) { toast(e instanceof ApiError ? e.message : "That did not go through", { tone: "bad" }) } finally { setBusy(false) }
@@ -335,14 +338,19 @@ export default function Signoff(_props: { user: User }) {
         <Link to={`/projects/${id}`} className="inline-flex min-w-0 max-w-full items-start gap-1 text-[13px] text-muted-foreground wrap-anywhere hover:text-foreground"><ChevronLeft className="mt-1 h-3.5 w-3.5 shrink-0" />{d.project.name}</Link>
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {d.versions.length > 0 && (
-            <select value={v ?? ""} onChange={(e) => setParams(e.target.value ? { v: e.target.value } : {}, { replace: true })} aria-label="Version" className={filterSelect}>
+            <select value={v ?? ""} onChange={async (e) => {
+              const next = e.target.value
+              if (composing && composerDirty && !(await askConfirm("Open another version? What you typed in this draft is lost."))) return
+              setComposerDirty(false)
+              setParams(next ? { v: next } : {}, { replace: true })
+            }} aria-label="Version" className={filterSelect}>
               <option value="">Latest</option>
               {d.versions.map((x) => <option key={x.version} value={x.version}>v{x.version} · {signoffText(x.status).split(";")[0].split(",")[0]} · {fmtDate(x.created_at)}</option>)}
             </select>
           )}
-          {cur && !composing && <a href={`/projects/${id}/signoff.pdf?v=${cur.version}`} target="_blank" rel="noreferrer" className={pill}><Download className="h-3.5 w-3.5" /> PDF</a>}
-          {cur && !composing && <button type="button" onClick={() => window.print()} className={pill}><Printer className="h-3.5 w-3.5" /> Print</button>}
-          {d.can.waive && <button type="button" onClick={() => { setDialogErr(null); setDialog("waive") }} className={pill}>Close without signatures</button>}
+          {cur && !composing && <a href={`/projects/${id}/signoff.pdf?v=${cur.version}`} target="_blank" rel="noreferrer" className={pill}><Download className="h-3.5 w-3.5" aria-hidden /> PDF<span className="sr-only"> (opens in a new tab)</span></a>}
+          {cur && !composing && <button type="button" onClick={() => window.print()} className={pill}><Printer className="h-3.5 w-3.5" aria-hidden /> Print</button>}
+          {d.can.waive && <button type="button" onClick={() => { setDialogErr(null); setReason(""); setDialog("waive") }} className={pill}>Close without signatures</button>}
         </span>
       </div>
 
@@ -371,7 +379,7 @@ export default function Signoff(_props: { user: User }) {
       )}
 
       <div className="mt-4">
-        {composing ? <Composer key={template ?? 0} d={d} id={id} onSent={done} template={template} onTemplate={(t) => setParams(t ? { template: String(t) } : {}, { replace: true })} /> : cur ? (
+        {composing ? <Composer key={`${id}:${template ?? 0}`} d={d} id={id} onSent={done} onDirty={setComposerDirty} template={template} onTemplate={(t) => setParams(t ? { template: String(t) } : {}, { replace: true })} /> : cur ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
             <Document v={cur} />
             <aside className="grid grid-cols-1 content-start gap-3 print:hidden lg:sticky lg:top-4">
@@ -379,7 +387,7 @@ export default function Signoff(_props: { user: User }) {
                 <section className="panel p-4">
                   <PanelTitle n={false} className="mb-1">{d.can.sign ? "Your signature" : "Countersign"}</PanelTitle>
                   <p className="mb-3 text-[13px] text-muted-foreground">{d.can.sign ? "Read the document, then sign. You can send it back with comments instead." : `${cur.signer_name} signed for ${cur.content.project.client}. Countersign to complete it.`}</p>
-                  <SignForm who={d.me.name} client={cur.content.project.client} counter={d.can.countersign} onDone={done} busy={busy} setBusy={setBusy} id={id} version={cur.version} canReject={d.can.sign} />
+                  <SignForm key={`${id}:${cur.version}`} who={d.me.name} client={cur.content.project.client} counter={d.can.countersign} onDone={done} busy={busy} setBusy={setBusy} id={id} version={cur.version} canReject={d.can.sign} />
                 </section>
               )}
               {!d.can.sign && !d.can.countersign && (cur.status === "sent" || cur.status === "signed") && (
@@ -387,7 +395,7 @@ export default function Signoff(_props: { user: User }) {
                   {cur.status === "sent" ? `Waiting for ${cur.content.signer?.name} to sign.` : `Waiting for ${cur.content.countersigner?.name} to countersign.`}
                 </section>
               )}
-              {d.can.withdraw && cur.status === "sent" && <SignerLink id={id} version={cur.version} name={cur.content.signer?.name ?? "the signatory"} />}
+              {d.can.withdraw && cur.status === "sent" && <SignerLink key={`${id}:${cur.version}`} id={id} version={cur.version} name={cur.content.signer?.name ?? "the signatory"} />}
               {(d.can.upload || d.can.withdraw) && (
                 <section className="panel grid grid-cols-1 gap-2 p-4">
                   <PanelTitle n={false} className="mb-0">If the customer signs on paper</PanelTitle>
@@ -403,7 +411,7 @@ export default function Signoff(_props: { user: User }) {
         )}
       </div>
 
-      <Dialog open={dialog === "upload"} onOpenChange={(o) => { if (!o) setDialog(null) }}>
+      <Dialog open={dialog === "upload"} onOpenChange={(o) => { if (!o && !busy) setDialog(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Upload the signed copy</DialogTitle><DialogDescription>For version {cur?.version}. It completes the sign-off and is filed under the rollout's documents.</DialogDescription></DialogHeader>
           <form onSubmit={upload} className="grid grid-cols-1 gap-3">
@@ -414,18 +422,18 @@ export default function Signoff(_props: { user: User }) {
             </div>
             <Field label="Signed on"><SignedOn /></Field>
             {dialogErr && <Notice bad>{dialogErr}</Notice>}
-            <div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" size="sm" loading={busy}>Upload</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</Button><Button type="submit" size="sm" loading={busy}>Upload</Button></div>
           </form>
         </DialogContent>
       </Dialog>
-      <Dialog open={dialog === "waive"} onOpenChange={(o) => { if (!o) setDialog(null) }}>
+      <Dialog open={dialog === "waive"} onOpenChange={(o) => { if (!o && !busy) { setDialog(null); setReason("") } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Close without signatures</DialogTitle><DialogDescription>An admin's exception: the rollout can close without the customer's signature. The reason is kept on the record and in the audit log.</DialogDescription></DialogHeader>
-          <Field label="Why">
+          <Field label="Why" hint={reason.trim().length < 10 ? `${Math.max(0, 10 - reason.trim().length)} more character${10 - reason.trim().length === 1 ? "" : "s"} needed` : `${reason.trim().length} of 1000`}>
             <textarea rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} className={area} placeholder="Customer confirmed acceptance by email on 3 Oct; reference attached to the rollout." />
           </Field>
           {dialogErr && <Notice bad>{dialogErr}</Notice>}
-          <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button size="sm" loading={busy} disabled={reason.trim().length < 10} onClick={waive}>Waive the sign-off</Button></div>
+          <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" disabled={busy} onClick={() => { setDialog(null); setReason("") }}>Cancel</Button><Button size="sm" loading={busy} disabled={reason.trim().length < 10} onClick={waive}>Waive the sign-off</Button></div>
         </DialogContent>
       </Dialog>
     </div>

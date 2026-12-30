@@ -28,7 +28,7 @@ import shutil
 import sqlite3
 import sys
 
-from db import DB_PATH, UPLOAD_DIR
+import db as _db
 
 # Children before parents. Any new table keyed by project_id belongs here —
 # a survivor would show the wiped projects' history (or, after a restore that
@@ -45,20 +45,21 @@ def counts(db):
 
 
 def main():
+    db_path, upload_dir = _db.DB_PATH, _db.UPLOAD_DIR
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     parser.add_argument("--dry-run", action="store_true", help="report only, change nothing")
     args = parser.parse_args()
 
-    if not os.path.exists(DB_PATH):
-        print(f"No database at {DB_PATH} — nothing to reset.")
+    if not os.path.exists(db_path):
+        print(f"No database at {db_path} — nothing to reset.")
         return 1
 
-    db = sqlite3.connect(DB_PATH)
+    db = sqlite3.connect(db_path)
     before = counts(db)
-    uploads = sum(len(files) for _, _, files in os.walk(UPLOAD_DIR))
+    uploads = sum(len(files) for _, _, files in os.walk(upload_dir))
 
-    print(f"Database: {DB_PATH}")
+    print(f"Database: {db_path}")
     for table, n in before.items():
         print(f"  {table:15} {n}")
     print(f"  {'uploaded files':15} {uploads}")
@@ -84,7 +85,7 @@ def main():
     # SQLite's online backup API, never a file copy: committed rows still in
     # the WAL are not in odin.db yet, and a copy of the file alone loses them.
     # Stop the app and the scheduler first, so nothing writes during the reset.
-    backup = f"{DB_PATH}.pre-reset.bak"
+    backup = f"{db_path}.pre-reset.bak"
     copy = sqlite3.connect(backup)
     with copy:
         db.backup(copy)
@@ -97,7 +98,7 @@ def main():
     # what was written about the wiped projects: the AI's cached portfolio
     # words, and the sign-up pointer of accounts that joined through one
     db.execute("DELETE FROM settings WHERE key LIKE 'ai.latest.%'")
-    db.execute("UPDATE users SET signup_project_id = NULL")
+    db.execute("UPDATE users SET signup_project_id = NULL, signup_project_role = NULL")
     # The id counters are kept: the audit log survives the reset, and a new
     # project 1 would otherwise show the wiped project 1's history (test report OPS-6).
     from datetime import datetime
@@ -109,12 +110,15 @@ def main():
     db.close()
 
     removed = 0
-    if os.path.isdir(UPLOAD_DIR):
-        for entry in os.listdir(UPLOAD_DIR):
-            path = os.path.join(UPLOAD_DIR, entry)
+    if os.path.isdir(upload_dir):
+        for entry in os.listdir(upload_dir):
+            path = os.path.join(upload_dir, entry)
             if os.path.isdir(path):
                 removed += sum(len(f) for _, _, f in os.walk(path))
                 shutil.rmtree(path)
+            elif os.path.isfile(path):
+                os.remove(path)
+                removed += 1
 
     print(f"\nDone. Removed {sum(before.values())} rows and {removed} file(s).")
     print(f"Pre-reset backup: {backup}")

@@ -165,10 +165,17 @@ class TeamsChatTestCase(NotifyBase):
         card = teams_bot.card("New note on **P**", "Guest: [Reset your password](https://evil.example)\n- item")
         self.assertEqual(card["body"][0]["text"], "New note on \\*\\*P\\*\\*")
         self.assertEqual(card["body"][1]["text"], "Guest: \\[Reset your password\\](https://evil.example)\n\\- item")
-        with patch("graph.requests.post", return_value=MagicMock(status_code=202)) as post:
+        with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]), \
+             patch("graph.requests.post", return_value=MagicMock(status_code=202)) as post:
             graph.post_teams_webhook("https://hook.example/x", "T_1", ["[x](y)"])
+        self.assertIs(post.call_args.kwargs.get("allow_redirects"), False)
         body = post.call_args.kwargs["json"]["attachments"][0]["content"]["body"]
         self.assertEqual([b["text"] for b in body], ["T\\_1", "\\[x\\](y)"])
+        with patch("graph.requests.post") as post:
+            self.assertFalse(graph.post_teams_webhook("http://hook.example/x", "T", ["x"])[0])
+            self.assertFalse(graph.post_teams_webhook("https://169.254.169.254/latest/meta-data", "T", ["x"])[0])
+            self.assertFalse(graph.post_teams_webhook("https://[::ffff:127.0.0.1]/x", "T", ["x"])[0])
+            self.assertEqual(post.call_count, 0)
 
 
 class GraphMailTestCase(NotifyBase):

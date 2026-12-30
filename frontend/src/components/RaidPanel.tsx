@@ -43,9 +43,13 @@ export function RaidPanel({ projectId, onChanged }: { projectId: number; onChang
   const list = d.items.filter((i) => show === "all" || i.open)
   const counts = (["blocker", "issue", "risk", "decision"] as RaidKind[]).map((k) => [k, d.items.filter((i) => i.kind === k && i.open).length] as const)
 
+  const set = (patch: Partial<Draft>) => setEdit((x) => (x ? { ...x, ...patch } : x))
+  const open = (x: Draft) => { setOpened(x.id ? JSON.stringify(x) : ""); setEdit(x) }
+  const changed = !!edit && (!edit.id || JSON.stringify(edit) !== opened)
+
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!edit) return
+    if (!edit || !edit.title.trim() || !changed || busy) return
     setBusy(true); setError(null)
     try {
       const r = await saveRaid(projectId, edit, edit.id)
@@ -62,9 +66,6 @@ export function RaidPanel({ projectId, onChanged }: { projectId: number; onChang
     setBusy(true)
     try { await deleteRaid(projectId, edit.id); toast("Deleted from the log"); setEdit(null); await load(); onChanged?.() } catch (err) { setError(err instanceof ApiError ? err.message : "That did not delete") } finally { setBusy(false) }
   }
-  const set = (patch: Partial<Draft>) => setEdit((x) => (x ? { ...x, ...patch } : x))
-  const open = (x: Draft) => { setOpened(x.id ? JSON.stringify(x) : ""); setEdit(x) }
-  const changed = !!edit && (!edit.id || JSON.stringify(edit) !== opened)
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">

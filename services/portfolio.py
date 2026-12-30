@@ -77,7 +77,7 @@ def build(projects, customer=False):
         open_items = [r for r in items if r["open"]]
         rows.append({
             **{k: p[k] for k in ("id", "name", "client", "stage", "owner_name", "delivery_mode", "vendor_name", "product_name", "target_end_date")},
-            "rag": pl["health"]["rag"], "reasons": pl["health"]["reasons"], "confidence": pl["health"]["confidence"],
+            "rag": pl["health"]["rag"], "reasons": pl["health"]["reasons"], "confidence": pl["health"].get("confidence"),
             "pct_complete": pl["pct_complete"], "stage_number": cur + 1, "stage_count": len(pl["stages"]),
             "start": first.get("actual_start") or first.get("plan_start") or (p["start_date"] or (local_date(p["created_at"]) or today).isoformat())[:10],
             "forecast": f["forecast"], "planned": f["planned"], "baseline": f["baseline"],

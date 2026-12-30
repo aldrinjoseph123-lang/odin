@@ -1,13 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, type FormEvent } from "react"
 import { chip, filterSelect, th, td } from "@/lib/ui"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { ArrowDown, ArrowUp, ExternalLink, LayoutGrid, List, Search } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Stepper } from "@/components/Stepper"
 import { StateChip } from "@/components/StateChip"
 import { TeamStack } from "@/components/TeamStack"
-import { ApiError, projects, type ProjectsData, type User } from "@/lib/api"
+import { projects, type User } from "@/lib/api"
+import { useLoad } from "@/lib/useLoad"
 import { cn } from "@/lib/utils"
 import { EmptyState } from "@/components/EmptyState"
 import { Segmented } from "@/components/Segmented"
@@ -39,15 +40,10 @@ type Layout = "table" | "cards"
 export default function Projects({ user }: { user: User }) {
   useEffect(() => { document.title = "Rollouts · Odin" }, [])
   const [params, setParams] = useSearchParams()
-  const [data, setData] = useState<ProjectsData | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [layout, pickLayout] = usePref<Layout>("projects.layout", "table")   // table or cards: remembered per person in this browser
   const query = params.toString()
-  useEffect(() => {
-    let live = true   // a slower answer to an older query must not replace the newer one
-    projects(query).then((d) => { if (live) { setData(d); setError(null) } }).catch((e) => { if (live) setError(e instanceof ApiError ? e.message : "Could not load rollouts") })
-    return () => { live = false }
-  }, [query])
+  const { data, error: loadError } = useLoad(`projects:${query}`, () => projects(query), { keep: true })
+  const error = loadError?.message ?? null
 
   // change some keys, drop the page (a new filter starts at the top)
   function update(changes: Record<string, string | null>) {
@@ -66,7 +62,7 @@ export default function Projects({ user }: { user: User }) {
   function search(e: FormEvent<HTMLFormElement>) { e.preventDefault(); update({ q: String(new FormData(e.currentTarget).get("q") ?? "").trim() || null }) }
   const filtered = Boolean(params.get("q") || params.get("view") || params.get("stage") || params.get("delivery_mode") || [...params.keys()].some((k) => k.startsWith("field.")))
   const noRows = filtered ? <>No rollouts match this filter. <button type="button" className="text-primary-text hover:underline" onClick={() => setParams({})}>Clear filters</button></>
-    : <>No rollouts yet.{data?.can_create && user.role !== "Viewer" && <> <a href="/projects/new" className="text-primary-text hover:underline">Create the first one</a></>}</>
+    : <>No rollouts yet.{data?.can_create && user.role !== "Viewer" && <> <Link to="/projects/new" className="text-primary-text hover:underline">Create the first one</Link></>}</>
 
   if (error) return <LoadError message={error} />
   if (!data) return <PageSkeleton />
@@ -75,12 +71,14 @@ export default function Projects({ user }: { user: User }) {
     <div className="flex h-full flex-col px-5 pb-4 pt-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-[17px] font-semibold tracking-tight">Rollouts</h1>
-        <p className="text-[13px] text-muted-foreground">{data.total} {filtered ? "matching" : activeView === "closed" ? "in total" : "active"}</p>
+        <p className="text-[13px] text-muted-foreground">
+          {activeView === "pending" ? `${data.pending} awaiting intake` : `${data.total} ${filtered ? "matching" : activeView === "closed" ? "in total" : "active"}`}
+        </p>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Segmented label="Layout" value={layout} onChange={pickLayout}
             options={[{ value: "table", label: <span className="sr-only">Table</span>, icon: <List className="h-3.5 w-3.5" aria-hidden /> }, { value: "cards", label: <span className="sr-only">Cards</span>, icon: <LayoutGrid className="h-3.5 w-3.5" aria-hidden /> }]} />
           <a href={`/projects/export.csv${query ? `?${query}` : ""}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Export CSV</a>
-          <a href="/reports/all" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>Portfolio report <ExternalLink className="h-3.5 w-3.5" /></a>
+          <a href="/reports/all" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>Portfolio report <ExternalLink className="h-3.5 w-3.5" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a>
         </div>
       </div>
 
@@ -132,15 +130,15 @@ export default function Projects({ user }: { user: User }) {
                 <li key={r.id} className="grid grid-cols-1 content-start gap-3 panel p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <a href={`/projects/${r.id}`} title={r.name} className="block truncate text-[14px] font-medium hover:underline">{r.name}</a>
+                      <Link to={`/projects/${r.id}`} title={r.name} className="block truncate text-[14px] font-medium hover:underline">{r.name}</Link>
                       <p className="truncate text-[12px] text-muted-foreground" title={`${r.client} · ${r.owner_name}`}>{r.client} · {r.owner_name}</p>
                     </div>
                     <TeamStack people={r.team} className="flex shrink-0" />
                   </div>
-                  <a href={`/board?rollout=${r.id}`} className="grid grid-cols-1 gap-2" title="Open on the flow">
+                  <Link to={`/board?rollout=${r.id}`} className="grid grid-cols-1 gap-2" title="Open on the flow">
                     <Stepper stages={r.stages} index={r.stage_index} state={r.state} selected={false} />
                     <span className={cn("truncate text-[13px] font-medium", r.closed && "text-muted-foreground")}>{r.stage} <span className="font-normal text-muted-foreground">· stage {r.stage_index + 1} of {r.stages.length}</span></span>
-                  </a>
+                  </Link>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
                     <span className="h-1.5 w-16 rounded-full bg-muted" aria-hidden><span className="block h-1.5 rounded-full bg-ok-line" style={{ width: `${r.total_tasks ? (done / r.total_tasks) * 100 : 0}%` }} /></span>
                     <span className="tabular-nums">{r.total_tasks ? `${done} of ${r.total_tasks} tasks done` : "No tasks yet"}</span>
@@ -174,17 +172,17 @@ export default function Projects({ user }: { user: User }) {
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted">
                   <td className={td}>
                     {/* a long unbroken name wraps anywhere rather than widening the table */}
-                    <a href={`/projects/${r.id}`} className="font-medium wrap-anywhere hover:underline">{r.name}</a>
+                    <Link to={`/projects/${r.id}`} className="font-medium wrap-anywhere hover:underline">{r.name}</Link>
                     <span className="block text-[12px] text-muted-foreground wrap-anywhere sm:hidden">{r.client}</span>
                   </td>
                   <td className={cn(td, "hidden wrap-anywhere sm:table-cell")}>{r.client}</td>
                   <td className={cn(td, "hidden whitespace-nowrap text-muted-foreground lg:table-cell")}>{r.po_number ?? "—"}</td>
                   <td className={td}>
-                    <a href={`/board?rollout=${r.id}`} className="flex items-center gap-3" title="Open on the flow">
+                    <Link to={`/board?rollout=${r.id}`} className="flex items-center gap-3" title="Open on the flow">
                       <span className="w-24 shrink-0"><Stepper compact stages={r.stages} index={r.stage_index} state={r.state} selected={false} /></span>
                       <span className={cn("truncate text-[13px] font-medium", r.closed && "text-muted-foreground")}>{r.stage}</span>
                       <StateChip state={r.state} target={r.target_end_date} />
-                    </a>
+                    </Link>
                   </td>
                   <td className={cn(td, "hidden md:table-cell")}>{r.owner_name}</td>
                   <td className={cn(td, "hidden text-muted-foreground xl:table-cell")}>{r.delivery_mode}</td>
@@ -202,14 +200,16 @@ export default function Projects({ user }: { user: User }) {
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-3 text-[13px] text-muted-foreground">
-        {data.total_pages > 1 && <>
-          <Pager page={data.page} pages={data.total_pages} href={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); return `?${q}` }}
-            onPage={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); setParams(q) }} />
-          <span>·</span>
-        </>}
-        <span>{data.total} rollout{data.total === 1 ? "" : "s"}</span>
-      </div>
+      {activeView !== "pending" && (
+        <div className="mt-2 flex items-center gap-3 text-[13px] text-muted-foreground">
+          {data.total_pages > 1 && <>
+            <Pager page={data.page} pages={data.total_pages} href={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); return `?${q}` }}
+              onPage={(n) => { const q = new URLSearchParams(params); q.set("page", String(n)); setParams(q) }} />
+            <span>·</span>
+          </>}
+          <span>{data.total} rollout{data.total === 1 ? "" : "s"}</span>
+        </div>
+      )}
     </div>
   )
 }

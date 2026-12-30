@@ -128,6 +128,8 @@
     "GET /api/settings/ai": "401 200 403 403 403 403 403 403",
     "GET /api/settings/contacts": "401 200 403 403 403 403 403 403",
     "GET /api/settings/intake": "401 200 403 403 403 403 403 403",
+    "GET /api/settings/outbox": "401 200 403 403 403 403 403 403",
+    "POST /api/settings/outbox/retry": "401 200 403 403 403 403 403 403",
     "GET /api/settings/rbac": "401 200 403 403 403 403 403 403",
     "GET /api/settings/sla-proposals": "401 200 403 403 403 403 403 403",
     "GET /api/settings/templates/<int:template_id>/tasks": "401 200 403 403 403 403 403 403",

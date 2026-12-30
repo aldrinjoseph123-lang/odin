@@ -1,7 +1,7 @@
-import { Fragment, useEffect } from "react"
+import { useEffect } from "react"
 import { chip, th, td } from "@/lib/ui"
 import { EmptyState } from "@/components/EmptyState"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { alerts, type User } from "@/lib/api"
 import { useLoad } from "@/lib/useLoad"
 import { cn } from "@/lib/utils"
@@ -24,6 +24,13 @@ export default function Alerts(_props: { user: User }) {
   const mine = params.get("mine") === "1"
   if (error) return <LoadError message={error.message} />
   if (!d) return <PageSkeleton />
+  const filtered = d.show_resolved || mine || !!d.alert_type
+  const groups: { key: string; rows: typeof d.rows }[] = []
+  for (const a of d.rows) {
+    const key = a.resolved ? "resolved" : a.severity
+    if (groups.at(-1)?.key === key) groups.at(-1)!.rows.push(a)
+    else groups.push({ key, rows: [a] })
+  }
   return (
     <div className="flex h-full flex-col px-5 pb-4 pt-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -42,30 +49,28 @@ export default function Alerts(_props: { user: User }) {
       <div className="mt-3 min-h-0 flex-1 overflow-auto panel">
         <table className="w-full border-collapse text-[13px]">
           <thead className="sticky top-0 bg-card"><tr className="border-b border-border">{["Alert", "Rollout", "Raised", "Status"].map((h, i) => <th key={h} className={cn(th, i > 1 && "text-right", i > 0 && "hidden sm:table-cell")}>{h}</th>)}</tr></thead>
-          <tbody>
-            {d.rows.map((a, i) => {
-              // chunked the way the list is sorted: open alerts by severity, then the resolved ones
-              const group = (x: typeof a) => (x.resolved ? "resolved" : x.severity)
-              const age = group(a), head = i === 0 || group(d.rows[i - 1]) !== age
-              return (<Fragment key={a.id}>
-              {head && <tr className="bg-muted/50"><th scope="rowgroup" colSpan={4} className="px-3 py-1 text-left text-[12px] font-semibold capitalize text-nav-fg">
-                <span className={cn("mr-2 inline-block h-2 w-2 rounded-full", age === "critical" ? "bg-bad-line" : age === "warning" ? "bg-warn-line" : "bg-input")} aria-hidden />{age}</th></tr>}
-              <tr className={cn("border-b border-border last:border-0 hover:bg-muted", a.resolved && "text-muted-foreground")}>
-                {/* the receipt: what happened on the left, its weight, age and state on the right */}
-                <td className={cn(td, "wrap-anywhere")}><div className="font-medium">{a.title}</div>{a.description && <div className="text-[12px] text-muted-foreground">{a.description}</div>}
-                  {/* phones: one stacked receipt */}
-                  <div className="mt-1 text-[12px] text-muted-foreground sm:hidden">
-                    {a.project_id && a.project_name && <><a href={`/board?rollout=${a.project_id}`} className="text-foreground hover:underline">{a.project_name}</a> · </>}
-                    {fmtWhen(a.created_at, true)} · {a.resolved ? "Resolved" : "Open"}
-                  </div></td>
-                <td className={cn(td, "hidden wrap-anywhere sm:table-cell")}>{a.project_id && a.project_name ? <a href={`/board?rollout=${a.project_id}`} className="hover:underline">{a.project_name}</a> : "—"}</td>
-                <td className={cn(td, "hidden whitespace-nowrap text-right text-[12px] text-muted-foreground sm:table-cell")}>{fmtWhen(a.created_at, true)}</td>
-                <td className={cn(td, "hidden whitespace-nowrap text-right text-[12px] text-muted-foreground sm:table-cell")}>{a.resolved ? `Resolved ${a.resolved_at ? fmtWhen(a.resolved_at, true) : ""}` : "Open"}</td>
-              </tr>
-              </Fragment>)
-            })}
-            {d.rows.length === 0 && <tr><td colSpan={4} className="p-3"><EmptyState>No alerts — every rollout is inside its dates and SLAs.</EmptyState></td></tr>}
-          </tbody>
+          {groups.map((g) => (
+            <tbody key={g.key}>
+              {/* chunked the way the list is sorted: open alerts by severity, then the resolved ones */}
+              <tr className="bg-muted/50"><th scope="rowgroup" colSpan={4} className="px-3 py-1 text-left text-[12px] font-semibold capitalize text-nav-fg">
+                <span className={cn("mr-2 inline-block h-2 w-2 rounded-full", g.key === "critical" ? "bg-bad-line" : g.key === "warning" ? "bg-warn-line" : "bg-input")} aria-hidden />{g.key}</th></tr>
+              {g.rows.map((a) => (
+                <tr key={a.id} className={cn("border-b border-border last:border-0 hover:bg-muted", a.resolved && "text-muted-foreground")}>
+                  {/* the receipt: what happened on the left, its weight, age and state on the right */}
+                  <td className={cn(td, "wrap-anywhere")}><div className="font-medium">{a.title}</div>{a.description && <div className="text-[12px] text-muted-foreground">{a.description}</div>}
+                    {/* phones: one stacked receipt */}
+                    <div className="mt-1 text-[12px] text-muted-foreground sm:hidden">
+                      {a.project_id && a.project_name && <><Link to={`/board?rollout=${a.project_id}`} className="text-foreground hover:underline">{a.project_name}</Link> · </>}
+                      {fmtWhen(a.created_at, true)} · {a.resolved ? "Resolved" : "Open"}
+                    </div></td>
+                  <td className={cn(td, "hidden wrap-anywhere sm:table-cell")}>{a.project_id && a.project_name ? <Link to={`/board?rollout=${a.project_id}`} className="hover:underline">{a.project_name}</Link> : "—"}</td>
+                  <td className={cn(td, "hidden whitespace-nowrap text-right text-[12px] text-muted-foreground sm:table-cell")}>{fmtWhen(a.created_at, true)}</td>
+                  <td className={cn(td, "hidden whitespace-nowrap text-right text-[12px] text-muted-foreground sm:table-cell")}>{a.resolved ? `Resolved ${a.resolved_at ? fmtWhen(a.resolved_at, true) : ""}` : "Open"}</td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+          {d.rows.length === 0 && <tbody><tr><td colSpan={4} className="p-3"><EmptyState>{filtered ? "No alerts match this filter." : "No alerts — every rollout is inside its dates and SLAs."}</EmptyState></td></tr></tbody>}
         </table>
       </div>
       <div className="mt-2 flex items-center gap-3 text-[13px] text-muted-foreground">

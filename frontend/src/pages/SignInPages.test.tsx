@@ -14,7 +14,7 @@ describe("ForgotPassword", () => {
   it("reads the password length from the session, and a refused reset is an alert with a way to a new link", async () => {
     api.session.mockResolvedValue({ csrf: "t", user: null, signin: { microsoft: false, microsoft_only: false, link_minutes: 30, password_min_length: 16 } })
     api.postForm.mockRejectedValue(new ApiError(400, "That reset link is invalid or has expired"))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<MemoryRouter initialEntries={["/auth/reset/abc"]}><Routes><Route path="/auth/reset/:token" element={<ForgotPassword />} /></Routes></MemoryRouter>)
     expect(await screen.findByText(/At least 16 characters/)).toBeInTheDocument()
     expect(screen.getByLabelText("New password")).toHaveAttribute("minlength", "16")
@@ -28,8 +28,8 @@ describe("ForgotPassword", () => {
 describe("LinkContinue", () => {
   it("a failed session check says so and the retry enables Continue", async () => {
     api.session.mockRejectedValueOnce(new ApiError(502, "down")).mockResolvedValue({ csrf: "tok", user: null })
-    const user = userEvent.setup()
-    render(<LinkContinue />)
+    const user = userEvent.setup({ delay: null })
+    render(<MemoryRouter><LinkContinue /></MemoryRouter>)
     expect(await screen.findByRole("alert")).toHaveTextContent("has not been used")
     expect(screen.getByRole("button", { name: "Continue to Odin" })).toHaveAttribute("aria-disabled", "true")
     await user.click(screen.getByRole("button", { name: "Try again" }))

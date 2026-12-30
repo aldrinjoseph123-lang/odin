@@ -1,10 +1,10 @@
 {
  "approvals": [],
- "from": "2026-09-21",
+ "from": "2026-01-01",
  "milestones": [
   {
    "customer_visible": false,
-   "day": "2026-10-26",
+   "day": "2026-01-01",
    "done": 0,
    "id": 2,
    "name": "Security review signed off",
@@ -14,7 +14,7 @@
   },
   {
    "customer_visible": true,
-   "day": "2026-11-10",
+   "day": "2026-01-01",
    "done": 0,
    "id": 1,
    "name": "Pilot go-live",
@@ -23,22 +23,22 @@
    "stage": "Sensor pilot"
   }
  ],
- "month": "2026-10",
+ "month": "2026-01",
  "moves": [
   {
-   "day": "2026-09-21",
-   "prev_stage": "Deployment",
-   "project": "Email security - Hooli",
-   "project_id": 14,
-   "stage": "Tuning/UAT",
+   "day": "2026-01-01",
+   "prev_stage": "PO Received",
+   "project": "SIEM onboarding - Umbrella Health",
+   "project_id": 5,
+   "stage": "Scoping",
    "who": "Admin"
   },
   {
-   "day": "2026-09-22",
-   "prev_stage": "Kickoff",
-   "project": "EDR rollout - Stark Logistics",
-   "project_id": 16,
-   "stage": "Deployment",
+   "day": "2026-01-01",
+   "prev_stage": "PO Received",
+   "project": "SIEM onboarding - Vandelay Industries",
+   "project_id": 17,
+   "stage": "Scoping",
    "who": "Admin"
   }
  ],
@@ -48,31 +48,31 @@
    "id": 1,
    "name": "EDR Rollout - Globex",
    "stage": "Sensor pilot",
-   "start_date": "2026-10-02",
+   "start_date": "2026-01-01",
    "state": "over_sla",
-   "target_end_date": "2026-12-30"
+   "target_end_date": "2026-01-01"
   },
   {
    "client": "Acme Bank",
    "id": 10,
    "name": "EDR rollout - Acme Bank",
    "stage": "Scoping",
-   "start_date": "2026-09-20",
+   "start_date": "2026-01-01",
    "state": "on_track",
-   "target_end_date": "2026-12-13"
+   "target_end_date": "2026-01-01"
   }
  ],
  "targets": [
   {
    "client": "Globex",
-   "day": "2026-10-17",
+   "day": "2026-01-01",
    "id": 4,
    "name": "EDR rollout - Globex",
    "state": "overdue"
   },
   {
    "client": "Globex",
-   "day": "2026-11-03",
+   "day": "2026-01-01",
    "id": 20,
    "name": "Email security - Globex",
    "state": "due_soon"
@@ -81,7 +81,7 @@
  "tasks": [
   {
    "can_edit": true,
-   "day": "2026-09-30",
+   "day": "2026-01-01",
    "done": 1,
    "id": 69,
    "project": "MDR onboarding - Umbrella Health",
@@ -91,7 +91,7 @@
   },
   {
    "can_edit": true,
-   "day": "2026-10-01",
+   "day": "2026-01-01",
    "done": 0,
    "id": 68,
    "project": "MDR onboarding - Umbrella Health",
@@ -100,6 +100,6 @@
    "who": "Priya Menon"
   }
  ],
- "to": "2026-11-16",
- "today": "2026-10-29"
+ "to": "2026-01-01",
+ "today": "2026-01-01"
 }

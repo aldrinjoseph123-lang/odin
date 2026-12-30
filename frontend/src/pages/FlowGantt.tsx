@@ -15,6 +15,8 @@ import { fmtDate, monthName, shortDay, weekday, workspaceToday } from "@/lib/for
 import { toast } from "@/lib/toast"
 import { usePref } from "@/lib/usePref"
 import { useLoad } from "@/lib/useLoad"
+import { useMedia } from "@/lib/useMeasure"
+import { checkbox } from "@/lib/ui"
 import { cn } from "@/lib/utils"
 
 // The Flow as a Gantt (13 Oct 2026, the user's call, after ReUI's "gantt-1"):
@@ -28,7 +30,7 @@ import { cn } from "@/lib/utils"
 
 type Zoom = "week" | "month" | "quarter"
 const PX: Record<Zoom, number> = { week: 44, month: 18, quarter: 6 }
-const ROW = 36, LEFT = 440
+const ROW = 36, LEFT_DESKTOP = 440
 const PRINT_W = 1040   // the printable width of an A4 landscape page (281 mm, a little under), in CSS pixels
 const RAG_BAR = { red: "bg-bad-line", amber: "bg-warn-line", green: "bg-nav-fg/60", done: "bg-ok-line", none: "bg-border" } as const
 const RAG_WORD = { red: "Off track", amber: "At risk", green: "On track", done: "Complete", none: "No plan yet" } as const
@@ -38,10 +40,10 @@ type Edit = { row: GanttRow; index: number; mode: "move" | "start" | "end" | "pi
 // A label after its bar, on a card chip that sits over the target tick. A full-width
 // strip holds it, so it stays sticky in view when its bar runs past either edge
 // instead of being cut off or lost (review P2-50).
-function BarLabel({ at, children }: { at: number; children: ReactNode }) {
+function BarLabel({ at, left, children }: { at: number; left: number; children: ReactNode }) {
   return (
     <span className="pointer-events-none absolute inset-0 flex items-center" aria-hidden>
-      <span className="sticky z-10 whitespace-nowrap rounded-md bg-card px-1 text-[12px] text-muted-foreground" style={{ marginLeft: at, left: LEFT + 4, right: 4 }}>{children}</span>
+      <span className="sticky z-10 whitespace-nowrap rounded-md bg-card px-1 text-[12px] text-muted-foreground" style={{ marginLeft: at, left: left + 4, right: 4 }}>{children}</span>
     </span>
   )
 }
@@ -54,6 +56,8 @@ function stageWords(s: GanttStage) {
 }
 
 export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioPdf }: { ids: number[]; stamp?: number; selectedId: number | null; onSelect: (id: number) => void; portfolioPdf?: boolean }) {
+  const isLg = useMedia("(min-width: 1024px)")
+  const isSm = useMedia("(min-width: 640px)")
   // a failed refresh keeps the chart (useLoad, P2-29)
   const { data, error: failed, reload: load } = useLoad("flow-plan", flowPlan)
   // the Flow's every reload after this mounted, so a new rollout or a move shows here too (P2-35)
@@ -72,6 +76,8 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
     window.addEventListener("beforeprint", before); window.addEventListener("afterprint", after)
     return () => { window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after) }
   }, [])
+  const left = printing || isLg ? LEFT_DESKTOP : isSm ? 280 : 176
+  const leftCols = printing || isLg ? "grid-cols-[1fr_104px_24px_56px]" : isSm ? "grid-cols-[1fr_56px]" : "grid-cols-[1fr]"
 
   const rows = useMemo(() => {
     const order = new Set(ids)
@@ -86,13 +92,16 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
   }, [rows, data])
   const span = daysBetween(t0, t1) + 1
   // A range over ~700 days runs past the page edge at 1 px a day; zoom out or filter the rollouts first
-  const px = printing ? Math.max(1, (PRINT_W - LEFT) / span) : PX[zoom]
+  const px = printing ? Math.max(1, (PRINT_W - left) / span) : PX[zoom]
   const dense = zoom === "quarter" || printing   // Mondays over the axis, no shading of days off
   const x = (iso: string) => daysBetween(t0, iso) * px
   const w = (a: string, b: string) => Math.max(px, (daysBetween(a, b) + 1) * px)
+  const scrollToToday = () => {
+    if (scroller.current && data) scroller.current.scrollLeft = Math.max(0, x(data.today) - 6 * px * (zoom === "quarter" ? 5 : 1))
+  }
   // open on today, a little in from the left, and again on a new zoom
   useLayoutEffect(() => {
-    if (scroller.current && data) scroller.current.scrollLeft = Math.max(0, x(data.today) - 6 * px * (zoom === "quarter" ? 5 : 1))
+    scrollToToday()
   }, [zoom, data?.today, t0])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) return <LoadError message={failed.message} />
@@ -141,12 +150,12 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
       <h2 className="hidden px-5 pb-2 text-[14px] font-semibold print:block">Rollouts on a timeline <span className="font-normal text-muted-foreground">as of {fmtDate(data.today)}</span></h2>
       <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <Button size="sm" variant="outline" onClick={() => { if (scroller.current) scroller.current.scrollLeft = Math.max(0, x(data.today) - 6 * px) }}><Crosshair className="h-3.5 w-3.5" /> Today</Button>
+          <Button size="sm" variant="outline" onClick={scrollToToday}><Crosshair className="h-3.5 w-3.5" /> Today</Button>
           <Segmented label="Zoom" value={zoom} onChange={setZoom} options={[{ value: "week", label: "Week" }, { value: "month", label: "Month" }, { value: "quarter", label: "Quarter" }]} />
           <Button size="sm" variant="ghost" aria-expanded={open.length > 0} onClick={() => setOpen(open.length ? [] : rows.map((r) => r.id))}>
             {open.length ? <><ChevronsDownUp className="h-3.5 w-3.5" /> Close all</> : <><ChevronsUpDown className="h-3.5 w-3.5" /> Open every rollout</>}</Button>
           <Button size="sm" variant="ghost" onClick={() => window.print()} title="Prints the timeline as shown, with the stages you have opened, on one landscape page"><Printer className="h-3.5 w-3.5" /> Print</Button>
-          {portfolioPdf && <a href="/reports/all.pdf" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "ghost", size: "sm" })} title="The portfolio report as a PDF, with its roadmap"><Download className="h-3.5 w-3.5" /> Roadmap PDF</a>}
+          {portfolioPdf && <a href="/reports/all.pdf" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "ghost", size: "sm" })} title="The portfolio report as a PDF, with its roadmap"><Download className="h-3.5 w-3.5" aria-hidden /> Roadmap PDF<span className="sr-only"> (opens in a new tab)</span></a>}
         </div>
         <ul className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground" aria-label="Legend">
           <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-md border-[1.5px] border-foreground/45" />Plan</li>
@@ -160,34 +169,39 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
       </div>
       {/* a table, not a grid: Tab walks its buttons, and it has no grid's arrow-key model (P3-47) */}
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto border-t border-border" role="table" aria-label="Rollouts on a timeline" aria-rowcount={lines.length + 1}>
-        <div style={{ width: LEFT + span * px }} className="relative">
+        <div style={{ width: left + span * px }} className="relative">
           {/* the time axis: months (or quarters' months) over days or Mondays */}
-          <div className="sticky top-0 z-20 flex h-12 border-b border-border bg-card" role="row" aria-rowindex={1}>
-            <div className="sticky left-0 z-10 grid shrink-0 grid-cols-[1fr_104px_24px_56px] items-end gap-2 border-r border-border bg-card px-3 pb-2 text-[12px] text-muted-foreground" style={{ width: LEFT }} role="columnheader">
-              <span>Rollout</span><span>Stage</span><span className="relative"><span className="sr-only">Owner</span></span><span className="whitespace-nowrap text-right">Target</span>
-            </div>
-            <div className="relative h-full" style={{ width: span * px }} role="columnheader">
-              <span className="sr-only">Timeline</span>
-              {/* each month's name sticks at the left edge while any of it is in view, so the first visible month is always named (P2-50) */}
-              {months.map((m, i) => (
-                <span key={m} className="absolute top-1" style={{ left: x(m), width: x(months[i + 1] ?? addDays(t1, 1)) - x(m) }} aria-hidden>
-                  <span className="sticky inline-block whitespace-nowrap pl-1 text-[12px] font-medium" style={{ left: LEFT }}>{monthName(m)} {m.slice(0, 4)}</span>
-                </span>
-              ))}
-              {(dense ? mondays : days).map((d) => (
-                <span key={d} aria-hidden className={cn("absolute bottom-1 text-center text-[11px] tabular-nums text-muted-foreground", d === data.today && "font-semibold text-foreground")}
-                  style={{ left: x(d), width: dense ? 7 * px : px }}>
-                  {zoom === "week" ? `${weekday(d)[0]} ${Number(d.slice(8))}` : Number(d.slice(8))}
-                </span>
-              ))}
+          <div role="rowgroup" className="sticky top-0 z-20">
+            <div className="flex h-12 border-b border-border bg-card" role="row" aria-rowindex={1}>
+              <div className={cn("sticky left-0 z-10 grid shrink-0 items-end gap-2 border-r border-border bg-card px-3 pb-2 text-[12px] text-muted-foreground", leftCols)} style={{ width: left }} role="columnheader">
+                <span>Rollout</span>
+                {(printing || isLg) && <><span>Stage</span><span className="relative"><span className="sr-only">Owner</span></span></>}
+                {(printing || isSm) && <span className="whitespace-nowrap text-right">Target</span>}
+              </div>
+              <div className="relative h-full" style={{ width: span * px }} role="columnheader">
+                <span className="sr-only">Timeline</span>
+                {/* each month's name sticks at the left edge while any of it is in view, so the first visible month is always named (P2-50) */}
+                {months.map((m, i) => (
+                  <span key={m} className="absolute top-1" style={{ left: x(m), width: x(months[i + 1] ?? addDays(t1, 1)) - x(m) }} aria-hidden>
+                    <span className="sticky inline-block whitespace-nowrap pl-1 text-[12px] font-medium" style={{ left }}>{monthName(m)} {m.slice(0, 4)}</span>
+                  </span>
+                ))}
+                {(dense ? mondays : days).map((d) => (
+                  <span key={d} aria-hidden className={cn("absolute bottom-1 text-center text-[11px] tabular-nums text-muted-foreground", d === data.today && "font-semibold text-foreground")}
+                    style={{ left: x(d), width: dense ? 7 * px : px }}>
+                    {zoom === "week" ? `${weekday(d)[0]} ${Number(d.slice(8))}` : Number(d.slice(8))}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
           {/* days off shaded, Mondays ruled, today drawn through every row */}
-          <div className="pointer-events-none absolute bottom-0 top-12" style={{ left: LEFT, width: span * px }} aria-hidden>
+          <div className="pointer-events-none absolute bottom-0 top-12" style={{ left, width: span * px }} aria-hidden>
             {!dense && days.filter(off).map((d) => <span key={d} className="absolute inset-y-0 bg-muted/60" style={{ left: x(d), width: px }} />)}
             {mondays.map((d) => <span key={d} className="absolute inset-y-0 w-px bg-border" style={{ left: x(d) }} />)}
             <span className="absolute inset-y-0 w-[1.5px] bg-foreground" style={{ left: x(data.today) + px / 2 }} />
           </div>
+          <div role="rowgroup">
           {lines.map((line, n) => {
             const r = line.r
             if (line.kind === "rollout") {
@@ -197,15 +211,15 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
               const isOpen = open.includes(r.id)
               return (
                 <div key={`r${r.id}`} role="row" aria-rowindex={n + 2} className={cn("relative flex border-b border-border", r.id === selectedId && "bg-accent/40")} style={{ height: ROW }}>
-                  <div role="cell" className={cn("sticky left-0 z-10 grid shrink-0 grid-cols-[1fr_104px_24px_56px] items-center gap-2 border-r border-border bg-card px-3 text-[13px]", r.id === selectedId && "bg-accent")} style={{ width: LEFT }}>
+                  <div role="cell" className={cn("sticky left-0 z-10 grid shrink-0 items-center gap-2 border-r border-border bg-card px-3 text-[13px]", leftCols, r.id === selectedId && "bg-accent")} style={{ width: left }}>
                     <span className="flex min-w-0 items-center gap-1">
                       <button type="button" onClick={() => setOpen(isOpen ? open.filter((i) => i !== r.id) : [...open, r.id])} aria-expanded={isOpen} aria-label={`Stages of ${r.name}`}
                         className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground">{isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}</button>
                       <button type="button" data-gantt-row={r.id} onClick={() => onSelect(r.id)} className="min-w-0 truncate text-left font-medium hover:underline" title={`${r.name} · ${r.client}`}>{r.name}</button>
                     </span>
-                    <span className="truncate text-[12px] text-muted-foreground" title={r.stage}>{r.stage}</span>
-                    <UserAvatar name={r.owner_name} className="h-5 w-5" textClass="text-[11px]" />
-                    <span className="text-right text-[12px] tabular-nums text-muted-foreground">{r.target_end_date ? shortDay(r.target_end_date) : "—"}</span>
+                    {(printing || isLg) && <><span className="truncate text-[12px] text-muted-foreground" title={r.stage}>{r.stage}</span>
+                    <UserAvatar name={r.owner_name} className="h-5 w-5" textClass="text-[11px]" /></>}
+                    {(printing || isSm) && <span className="text-right text-[12px] tabular-nums text-muted-foreground">{r.target_end_date ? shortDay(r.target_end_date) : "—"}</span>}
                   </div>
                   <div role="cell" className="relative" style={{ width: span * px }}>
                     {from && to && (
@@ -215,7 +229,7 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
                       </button>
                     )}
                     {r.target_end_date && <span className={cn("absolute inset-y-1 w-0 border-l border-dashed", r.forecast && r.forecast > r.target_end_date ? "border-bad-line" : "border-foreground/60")} style={{ left: x(r.target_end_date) + px }} title={`Target ${fmtDate(r.target_end_date)}`} />}
-                    {from && to && <BarLabel at={x(from) + w(from, to) + 4}>{r.pct_complete > 0 ? `${r.pct_complete}%` : "Not started"} · {RAG_WORD[r.rag]}{r.forecast && ` · ends ${shortDay(r.forecast)}`}</BarLabel>}
+                    {from && to && <BarLabel left={left} at={x(from) + w(from, to) + 4}>{r.pct_complete > 0 ? `${r.pct_complete}%` : "Not started"} · {RAG_WORD[r.rag]}{r.forecast && ` · ends ${shortDay(r.forecast)}`}</BarLabel>}
                   </div>
                 </div>
               )
@@ -228,11 +242,11 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
             const next = preview(r)[line.i + 1]
             return (
               <div key={`s${s.id}`} role="row" aria-rowindex={n + 2} className="relative flex border-b border-border/60" style={{ height: ROW }}>
-                <div role="cell" className="sticky left-0 z-10 grid shrink-0 grid-cols-[1fr_104px_24px_56px] items-center gap-2 border-r border-border bg-card px-3 text-[12px]" style={{ width: LEFT }}>
+                <div role="cell" className={cn("sticky left-0 z-10 grid shrink-0 items-center gap-2 border-r border-border bg-card px-3 text-[12px]", leftCols)} style={{ width: left }}>
                   <span className={cn("truncate pl-8", s.status === "current" && "font-semibold")} title={s.name}>{s.name}<span className="sr-only">: {stageWords(s)}</span></span>
-                  <span className={cn("truncate", late ? "text-warn" : "text-muted-foreground")}>{s.status === "current" ? (late ? `${s.slip_days} d late` : "current") : s.status}</span>
-                  <span />
-                  <span className="text-right tabular-nums text-muted-foreground">{s.plan_end ? shortDay(s.plan_end) : s.forecast_end ? shortDay(s.forecast_end) : "—"}</span>
+                  {(printing || isLg) && <><span className={cn("truncate", late ? "text-warn" : "text-muted-foreground")}>{s.status === "current" ? (late ? `${s.slip_days} d late` : "current") : s.status}</span>
+                  <span /></>}
+                  {(printing || isSm) && <span className="text-right tabular-nums text-muted-foreground">{s.plan_end ? shortDay(s.plan_end) : s.forecast_end ? shortDay(s.forecast_end) : "—"}</span>}
                 </div>
                 <div role="cell" className="relative" style={{ width: span * px }}>
                   {s.base_start && s.base_end && <span className="absolute bottom-1 h-[3px] rounded-full bg-input" style={{ left: x(s.base_start), width: w(s.base_start, s.base_end) }} aria-hidden />}
@@ -264,12 +278,13 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
                     </svg>
                   )}
                   {/* after whichever ends last (plan, forecast or what ran), so it never sits on a bar */}
-                  {pEnd && <BarLabel at={x([pEnd, s.forecast_end, s.actual_end ?? (s.status === "current" ? data.today : null)].filter((v): v is string => !!v).sort().at(-1)!) + px + 8}>{s.name}</BarLabel>}
+                  {pEnd && <BarLabel left={left} at={x([pEnd, s.forecast_end, s.actual_end ?? (s.status === "current" ? data.today : null)].filter((v): v is string => !!v).sort().at(-1)!) + px + 8}>{s.name}</BarLabel>}
                 </div>
               </div>
             )
           })}
           {lines.length === 0 && <p className="sticky left-0 px-5 py-10 text-[13px] text-muted-foreground">No rollout matches this filter.</p>}
+          </div>
         </div>
       </div>
       {edit && <SavePlan edit={edit} cal={cal} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load() }} />}
@@ -292,6 +307,7 @@ function SavePlan({ edit, cal, onClose, onSaved }: { edit: Edit; cal: GanttData[
   const changes = changedStages(base, after)
   const now = after[e.index]
   async function save() {
+    if (e.mode === "pick" && e.start && e.end && e.start > e.end) { setErr("The end date cannot be before the start date."); return }
     if (e.row.baselined && !reason.trim()) { setErr("Say why the dates move: it goes in the plan's log."); return }
     setBusy(true); setErr(null)
     try {
@@ -301,7 +317,7 @@ function SavePlan({ edit, cal, onClose, onSaved }: { edit: Edit; cal: GanttData[
     } catch (x) { setErr(x instanceof ApiError ? x.message : "Could not save the plan") } finally { setBusy(false) }
   }
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{s.name} · {e.row.name}</DialogTitle>
@@ -309,13 +325,13 @@ function SavePlan({ edit, cal, onClose, onSaved }: { edit: Edit; cal: GanttData[
         </DialogHeader>
         <div className="grid gap-3 text-[13px]">
           {e.mode === "pick" && (
-            <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1 text-[12px] text-muted-foreground">Start<DatePicker value={e.start!} onChange={(v) => setE({ ...e, start: v || e.start })} label="Planned start" className="w-full" /></label>
-              <label className="grid gap-1 text-[12px] text-muted-foreground">End<DatePicker value={e.end!} onChange={(v) => setE({ ...e, end: v || e.end })} label="Planned end" min={e.start} className="w-full" /></label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid gap-1 text-[12px] text-muted-foreground"><span>Start</span><DatePicker clearable={false} value={e.start!} onChange={(v) => { const next = v || e.start; setE({ ...e, start: next, end: next && e.end && next > e.end ? next : e.end }) }} label="Planned start" className="w-full" /></div>
+              <div className="grid gap-1 text-[12px] text-muted-foreground"><span>End</span><DatePicker clearable={false} value={e.end!} onChange={(v) => setE({ ...e, end: v || e.end })} label="Planned end" min={e.start} className="w-full" /></div>
             </div>
           )}
           {e.mode !== "start" && (
-            <label className="flex items-center gap-2"><input type="checkbox" checked={e.cascade} onChange={(x) => setE({ ...e, cascade: x.target.checked })} className="h-3.5 w-3.5 accent-primary" />Move later stages with it</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={e.cascade} onChange={(x) => setE({ ...e, cascade: x.target.checked })} className={checkbox} />Move later stages with it</label>
           )}
           {changes.length > 1 && <p className="text-[12px] text-muted-foreground">{changes.length} stages change.</p>}
           <label className="grid gap-1 text-[12px] text-muted-foreground">{e.row.baselined ? "Why the dates move (required; goes in the plan's log)" : "Note for the plan's log (optional; the first plan saved becomes the baseline)"}

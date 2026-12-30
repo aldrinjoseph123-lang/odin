@@ -12,7 +12,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from core import app, login_required
 from constants import ACCENTS, ADMIN_KINDS, AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, NOTIFICATION_KINDS, THEMES
-from db import AVATAR_DIR, get_db
+import db as _db
+from db import get_db
 from security import (
     consume_login_link,
     identity_taken,
@@ -419,27 +420,27 @@ def login_password():
 @app.route("/healthz")
 def healthz():
     """Health for Docker, the self-updater and an external uptime check
-    (docs/RUNBOOK.md): 503 only when the database cannot be read or written
-    (a read-only or full volume, a damaged file). The scheduler's heartbeat
-    and the free disk are reported, never a 503: the updater gates on the
-    scheduler's own health check, and a release must not roll back because
-    the scheduler is still starting. No auth, no names, no data. The details
-    (database, scheduler, disk) only to this machine: Docker's health check
-    and CI call it on 127.0.0.1, the updater reads Docker's verdict; anyone
-    else, nginx's visitors included, reads "ok" or "down" alone."""
+    (docs/RUNBOOK.md): 503 when the database cannot be read or written (a
+    read-only or full volume, a damaged file), and — only when `?scheduler=1`
+    is passed for an external uptime check — 503 when the scheduler's heartbeat
+    is missing or older than SCHEDULER_STALE_SECONDS. Plain `/healthz` reports
+    heartbeat and disk without turning them into 503, so a release does not roll
+    back while the scheduler is still starting. No auth, no names, no data.
+    Details only to loopback; anyone else reads "ok" or "down" alone."""
     import ipaddress
     import shutil
     import sqlite3
     from db import DATA_DIR, DB_PATH
-    from scheduler import HEARTBEAT
+    from scheduler import SCHEDULER_STALE_SECONDS, heartbeat_age
     headers = {"Content-Type": "text/plain", "Cache-Control": "no-store"}
+    want_scheduler = request.args.get("scheduler") == "1"
     try:
         local = ipaddress.ip_address(request.remote_addr or "").is_loopback
     except ValueError:
         local = False
     lines = []
     try:
-        beat = get_db().execute("SELECT value FROM settings WHERE key = ?", (HEARTBEAT,)).fetchone()
+        age = heartbeat_age(get_db())
         con = sqlite3.connect(DB_PATH, timeout=2, isolation_level=None)   # its own connection: take the write lock, write nothing
         try:
             con.execute("BEGIN IMMEDIATE")
@@ -456,12 +457,16 @@ def healthz():
             con.close()
     except sqlite3.Error:
         return "down\n" + ("database: cannot be read or written\n" if local else ""), 503, headers
+    sched_stale = age is None or age > SCHEDULER_STALE_SECONDS
     if not local:
+        if want_scheduler and sched_stale:
+            return "down\n", 503, headers
         return "ok\n", 200, headers
-    age = (datetime.utcnow() - datetime.fromisoformat(beat[0])).total_seconds() if beat else None
-    lines.append("scheduler: no heartbeat yet" if age is None else f"scheduler: last beat {age:.0f} s ago" + (" (stale)" if age > 180 else ""))
+    lines.append("scheduler: no heartbeat yet" if age is None else f"scheduler: last beat {age:.0f} s ago" + (" (stale)" if age > SCHEDULER_STALE_SECONDS else ""))
     disk = shutil.disk_usage(DATA_DIR)
     lines.append(f"disk: {100 * disk.free / disk.total:.0f}% free")
+    if want_scheduler and sched_stale:
+        return "down\n" + "\n".join(lines) + "\n", 503, headers
     return "ok\n" + "\n".join(lines) + "\n", 200, headers
 
 
@@ -628,16 +633,16 @@ def _store_avatar(user_id, file):
     file.stream.seek(0)
     if size > AVATAR_MAX_BYTES:
         return None, "Keep the picture under 2 MB"
-    os.makedirs(AVATAR_DIR, exist_ok=True)
+    os.makedirs(_db.AVATAR_DIR, exist_ok=True)
     stored = f"{user_id}-{_secrets.token_urlsafe(6)}.{ext}"
-    file.save(os.path.join(AVATAR_DIR, stored))
+    file.save(os.path.join(_db.AVATAR_DIR, stored))
     db = get_db()
     old = db.execute("SELECT avatar FROM users WHERE id = ?", (user_id,)).fetchone()["avatar"]
     db.execute("UPDATE users SET avatar = ? WHERE id = ?", (stored, user_id))
     db.commit()
     if old:
         try:
-            os.remove(os.path.join(AVATAR_DIR, old))
+            os.remove(os.path.join(_db.AVATAR_DIR, old))
         except OSError:
             pass
     return stored, None
@@ -668,7 +673,7 @@ def account_avatar_remove():
     db.commit()
     if old:
         try:
-            os.remove(os.path.join(AVATAR_DIR, old))
+            os.remove(os.path.join(_db.AVATAR_DIR, old))
         except OSError:
             pass
     audit_log("remove_own_avatar", "user", session["user_id"], session.get("user_name"))
@@ -686,7 +691,7 @@ def user_avatar(user_id, stored):
     row = get_db().execute("SELECT avatar FROM users WHERE id = ?", (user_id,)).fetchone()
     if row is None or not row["avatar"] or row["avatar"] != stored:
         abort(404)
-    response = send_from_directory(AVATAR_DIR, stored, as_attachment=False, max_age=31536000)
+    response = send_from_directory(_db.AVATAR_DIR, stored, as_attachment=False, max_age=31536000)
     response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
     return response
 

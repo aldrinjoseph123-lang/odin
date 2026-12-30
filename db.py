@@ -69,14 +69,15 @@ def get_db():
     return g.db
 
 
-def soft_delete(table, item_id):
+def soft_delete(table, item_id, commit=True):
     """Mark row as deleted; recoverable for the undo window (policy undo_minutes).
     Returns True when a live row was deleted (False: no such row, or gone already)."""
     assert_safe_table(table)  # identifiers can't be parameterised — allowlist instead
     db = get_db()
     now = datetime.utcnow().isoformat()
     done = db.execute(f"UPDATE {table} SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", (now, item_id)).rowcount
-    db.commit()
+    if commit:
+        db.commit()
     return bool(done)
 
 
@@ -96,6 +97,19 @@ def touch_project(db, project_id):
     """Work happened on the project (a note, a task, a document, the plan,
     RAID, the sign-off): it is not idle. The caller commits."""
     db.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (datetime.utcnow().isoformat(), project_id))
+
+
+# Every table with a project_id column belongs in exactly one of these two lists
+# (checked by test_v18_meta.py): rows in PROJECT_CHILD_TABLES are deleted when a
+# project is purged; rows in PROJECT_NULL_TABLES keep living with project_id NULL.
+PROJECT_CHILD_TABLES = (
+    "doc_text", "ai_calls", "signoffs", "scope_items", "project_field_values",
+    "status_notes", "csat", "task_answers", "task_links", "tasks", "alerts",
+    "documents", "project_stages", "project_participants", "project_reports",
+    "stage_approvals", "notifications", "plan_changes", "raid_items",
+    "milestones", "rule_runs", "ai_jobs", "ai_suggestions", "rollout_watch",
+)
+PROJECT_NULL_TABLES = ("signup_links", "lessons", "intake_calls")
 
 
 def cleanup_soft_deletes(db=None):
@@ -135,7 +149,7 @@ def cleanup_soft_deletes(db=None):
             db.execute(f"UPDATE signup_links SET project_id = NULL, project_role = NULL WHERE project_id IN ({marks})", doomed)
             db.execute(f"UPDATE lessons SET project_id = NULL WHERE project_id IN ({marks})", doomed)   # the lesson stays in the library
             db.execute(f"UPDATE intake_calls SET project_id = NULL WHERE project_id IN ({marks})", doomed)   # the log of the call stays, trimmed with the log
-            for table in ("doc_text", "ai_calls", "signoffs", "scope_items", "project_field_values", "status_notes", "csat", "task_answers", "task_links", "tasks", "alerts", "documents", "project_stages", "project_participants", "project_reports", "stage_approvals", "notifications", "plan_changes", "raid_items", "milestones", "rule_runs", "ai_jobs", "ai_suggestions", "rollout_watch"):
+            for table in PROJECT_CHILD_TABLES:
                 db.execute(f"DELETE FROM {table} WHERE project_id IN ({marks})", doomed)
 
         gone_docs = "SELECT id FROM documents WHERE deleted_at IS NOT NULL AND deleted_at < ?"
@@ -171,11 +185,12 @@ def _purge_orphans(db):
     their children. Everything removed here is unreachable by definition: no
     project row means no page can ever display it.
     """
-    for table in ("doc_text", "signoffs", "scope_items", "project_field_values", "status_notes", "csat", "task_answers", "task_links", "tasks", "alerts", "project_stages", "project_participants", "project_reports", "stage_approvals", "notifications", "plan_changes", "raid_items", "milestones", "rule_runs", "ai_jobs", "ai_suggestions", "rollout_watch"):
-        column = "project_id"
+    for table in PROJECT_CHILD_TABLES:
+        if table == "documents":   # files are swept only in cleanup_soft_deletes alongside their rows
+            continue
         db.execute(
-            f"DELETE FROM {table} WHERE {column} IS NOT NULL "
-            f"AND {column} NOT IN (SELECT id FROM projects)"
+            f"DELETE FROM {table} WHERE project_id IS NOT NULL "
+            "AND project_id NOT IN (SELECT id FROM projects)"
         )
     db.execute("UPDATE intake_calls SET project_id = NULL WHERE project_id IS NOT NULL AND project_id NOT IN (SELECT id FROM projects)")
     # an account that signed up through a project's link keeps no pointer to a project that is gone
@@ -248,7 +263,7 @@ def _backfill_stage_entered_at(db):
 # PRAGMA user_version. Raise SCHEMA_VERSION in any release that adds a table,
 # column, permission or alert type. A database above it was written by a newer
 # release, so this code is a rollback: it boots, but deletes nothing.
-SCHEMA_VERSION = 5   # v2.1.0: projects.approver_id, alert type task_stalled
+SCHEMA_VERSION = 6   # v2.2.0: ai_jobs.heartbeat_at, idx_status_notes_project_stage
 # 3 = v2.0.0: fields, gates, task links, asks, milestones, rules, workload, intake, notification kinds
 
 # Names retired from PERMISSIONS / ALERT_TYPES; their rows are deleted on boot.
@@ -462,7 +477,9 @@ def migrate_db(db):
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kind TEXT NOT NULL, feature TEXT, project_id INTEGER REFERENCES projects(id),
         payload TEXT, status TEXT NOT NULL DEFAULT 'queued', requested_by TEXT,
-        created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, result TEXT, error TEXT)""")
+        created_at TEXT NOT NULL, started_at TEXT, heartbeat_at TEXT, finished_at TEXT, result TEXT, error TEXT)""")
+    if "heartbeat_at" not in {row[1] for row in db.execute("PRAGMA table_info(ai_jobs)")}:
+        db.execute("ALTER TABLE ai_jobs ADD COLUMN heartbeat_at TEXT")
     db.execute("""CREATE TABLE IF NOT EXISTS ai_checks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id INTEGER, kind TEXT NOT NULL, feature TEXT, model TEXT, fingerprint TEXT, prompt_hash TEXT,
@@ -537,6 +554,7 @@ def migrate_db(db):
     # every project scanned the whole table (test report OPS-11: 4.3 s at 2,000 projects, 96 ms with them)
     db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks (project_id, done)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_status_notes_project ON status_notes (project_id, created_at)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_status_notes_project_stage ON status_notes (project_id, prev_stage, created_at)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_documents_project ON documents (project_id, category)")
     # Customer approval of a stage change, when the project asks for it.
     # One row per change; a newer change supersedes an undecided older one.
@@ -725,6 +743,10 @@ def migrate_db(db):
     db.execute(
         "CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup "
         "ON login_attempts (username, ip_address, attempted_at)"
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_login_attempts_at "
+        "ON login_attempts (attempted_at)"
     )
 
     db.execute("""CREATE TABLE IF NOT EXISTS tasks (

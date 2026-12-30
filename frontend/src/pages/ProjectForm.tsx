@@ -3,7 +3,7 @@ import { Notice } from "@/components/Notice"
 import { PanelTitle } from "@/components/PanelTitle"
 import { field, checkbox } from "@/lib/ui"
 import { DatePicker } from "@/components/DatePicker"
-import { useParams, useSearchParams } from "react-router-dom"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field } from "@/components/ui/field"
@@ -31,13 +31,17 @@ export default function ProjectForm(_props: { user: User }) {
   const [team, setTeam] = useState<string[]>([])
   const [approval, setApproval] = useState(false)
   const [vals, setVals] = useState<Record<string, string>>({})   // custom fields, by id
+  const [poFile, setPoFile] = useState(false)
   const [initial, setInitial] = useState("")
   const [saved, setSaved] = useState(false)
-  const snap = JSON.stringify({ f, approval, team, vals })   // everything the user can change, not just the text fields
+  const snap = JSON.stringify({ f, approval, team, vals, poFile })   // everything the user can change, not just the text fields
   useUnsavedGuard(!saved && initial !== "" && initial !== snap)
 
   useEffect(() => {
+    let cancelled = false
+    setD(null); setError(null); setNotice(null); setInitial(""); setPoFile(false)
     projectForm(query).then((data) => {
+      if (cancelled) return
       setD(data)
       const p = data.project
       setF({
@@ -55,8 +59,12 @@ export default function ProjectForm(_props: { user: User }) {
       setVals(Object.fromEntries(data.custom_fields.map((c) => [c.id, fieldInput(c.kind, c.value)])))
       setInitial("pending")   // the snapshot is taken on the next render, once f is set
       document.title = `${data.mode === "edit" ? "Edit" : data.mode === "duplicate" ? "Duplicate" : "New"} project · Odin`
-    }).catch((e) => setError(editId && e instanceof ApiError && (e.status === 403 || e.status === 404) ? MISSING : e instanceof ApiError && e.status === 403 ? "You cannot create projects." : e instanceof ApiError ? e.message : "Could not load the form"))
-  }, [query])
+    }).catch((e) => {
+      if (cancelled) return
+      setError(editId && e instanceof ApiError && (e.status === 403 || e.status === 404) ? MISSING : e instanceof ApiError && e.status === 403 ? "You cannot create projects." : e instanceof ApiError ? e.message : "Could not load the form")
+    })
+    return () => { cancelled = true }
+  }, [query, editId])
 
   useEffect(() => { if (initial === "pending") setInitial(snap) }, [initial, snap])
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
@@ -75,7 +83,8 @@ export default function ProjectForm(_props: { user: User }) {
     setBusy(true); setNotice(null)
     try {
       const r = await postForm(d.mode === "edit" ? `/projects/${d.id}/edit` : "/projects/new", fd)
-      const failed = r.location && (r.location.endsWith("/projects/new") || r.location.endsWith("/edit"))
+      const locPath = r.location ? new URL(r.location, window.location.origin).pathname : ""
+      const failed = Boolean(locPath && (locPath.endsWith("/projects/new") || locPath.endsWith("/edit")))
       // saved: stay busy until the next page (the new project's own page once the server names it)
       if (r.location && !failed) { setSaved(true); toastAfterLoad(r.messages.join(" ") || "Saved"); window.setTimeout(() => window.location.assign(r.location!), 0); return }
       setNotice(r.messages.join(" ") || "Not saved")
@@ -92,10 +101,10 @@ export default function ProjectForm(_props: { user: User }) {
   return (
     <div className="px-5 pb-8 pt-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <a href="/projects" className="text-[13px] text-muted-foreground hover:text-foreground">Rollouts</a><span className="text-[13px] text-muted-foreground">/</span>
+        <Link to="/projects" className="text-[13px] text-muted-foreground hover:text-foreground">Rollouts</Link><span className="text-[13px] text-muted-foreground">/</span>
         <h1 className="text-[17px] font-semibold tracking-tight">{title}</h1>
         {/* back to where it came from: the rollout being edited or copied, else the list */}
-        <a href={editing ? `/projects/${d.id}` : params.get("from") ? `/projects/${params.get("from")}` : "/projects"} className={`ml-auto ${buttonVariants({ variant: "ghost", size: "sm" })}`}>Cancel</a>
+        <Link to={editing ? `/projects/${d.id}` : params.get("from") ? `/projects/${params.get("from")}` : "/projects"} className={`ml-auto ${buttonVariants({ variant: "ghost", size: "sm" })}`}>Cancel</Link>
       </div>
       {notice && <Notice bad className="mt-3">{notice}</Notice>}
 
@@ -136,7 +145,7 @@ export default function ProjectForm(_props: { user: User }) {
               </select>
             </Field>
           )}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <Field label="PO date"><DatePicker value={f.po_date} onChange={(v) => setF({ ...f, po_date: v, start_date: f.start_date || v })} label="PO date" className="w-full" /></Field>
             <Field label="Start date"><DatePicker value={f.start_date} onChange={(v) => setF({ ...f, start_date: v })} label="Start date" className="w-full" /></Field>
             <Field label="Target end"><DatePicker value={f.target_end_date} onChange={(v) => setF({ ...f, target_end_date: v })} label="Target end date" min={f.start_date || undefined} className="w-full" /></Field>
@@ -174,7 +183,7 @@ export default function ProjectForm(_props: { user: User }) {
                   <option value="">{d.account_managers.length ? "Select…" : "None set up yet"}</option>{d.account_managers.map((a) => <option key={a.name} value={a.name}>{a.name}</option>)}
                 </select>
               </Field>
-              {d.account_managers.length === 0 && <p className="-mt-2 text-[12px] text-muted-foreground">Nobody to pick yet. Add account managers under <a href="/settings/contacts" className="text-primary-text hover:underline">Settings › Contacts &amp; partners</a>.</p>}
+              {d.account_managers.length === 0 && <p className="-mt-2 text-[12px] text-muted-foreground">Nobody to pick yet. Add account managers under <Link to="/settings/contacts" className="text-primary-text hover:underline">Settings › Contacts &amp; partners</Link>.</p>}
               <Field label="Account manager email"><Input value={f.account_manager_email} readOnly aria-label="Account manager email" className="h-8 text-[13px] text-muted-foreground" /></Field>
             </>
           )}
@@ -210,7 +219,7 @@ export default function ProjectForm(_props: { user: User }) {
           <Field label="PO number"><Input value={f.po_number} onChange={set("po_number")} maxLength={100} aria-label="PO number" className="h-8 text-[13px]" /></Field>
           {!editing && (
             <Field label="Client PO document *" hint="required — no rollout without the PO on file">
-              <Input type="file" name="po_document" required aria-label="Client PO document" className="h-auto py-1" />
+              <Input type="file" name="po_document" required aria-label="Client PO document" className="h-auto py-1" onChange={(e) => setPoFile(Boolean(e.target.files?.length))} />
             </Field>
           )}
         </section>

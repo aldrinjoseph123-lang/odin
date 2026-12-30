@@ -16,7 +16,7 @@ export const filterSelect = "h-7 rounded-lg border border-border bg-background p
 export const th = "px-3 py-2 text-left text-[12px] font-normal text-muted-foreground"
 export const td = "px-3 py-2 align-middle"
 // A native tick box: 14 px in the accent (one size; Rbac, Users, Signoff and the forms had 14, 16 and the default).
-export const checkbox = "h-3.5 w-3.5 shrink-0 accent-primary"
+export const checkbox = "h-3.5 w-3.5 shrink-0 accent-primary-text"
 // A small action link drawn as a pill (Open the flow, Report, PDF).
 export const pill = cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 rounded-full px-3 text-[12px]")
 // A destructive text action (Remove, Revoke, Turn off): with <Button variant="ghost">.

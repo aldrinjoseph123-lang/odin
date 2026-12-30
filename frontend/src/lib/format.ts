@@ -44,11 +44,12 @@ export function fmtDate(iso: string | null | undefined): string {
 }
 // "27 Sep" whatever the workspace format: for tiles too narrow for a numeric date.
 export const shortDay = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
+export const utcIso = (iso: string) => (/Z$|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`)
 // A date for something that lives longer than a season (a token's expiry): the year too when it is not this one,
 // so "16 Oct" is never read as the coming October. The numeric formats always carry it.
 export function fmtDateY(iso: string | null | undefined): string {
   const day = fmtDate(iso)
-  return iso && dateFormat === "d MMM yyyy" && iso.slice(0, 4) !== localToday().slice(0, 4) ? `${day} ${iso.slice(0, 4)}` : day
+  return iso && dateFormat === "d MMM yyyy" && iso.slice(0, 4) !== workspaceToday().slice(0, 4) ? `${day} ${iso.slice(0, 4)}` : day
 }
 // "Sep" from "2026-09" or "2026-09-27"
 export const monthName = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1]
@@ -70,7 +71,7 @@ export function stateText(r: { state: FlowState; days_in_stage: number | null; o
 
 // Stored timestamps are naive UTC ISO strings; render in the reader's zone.
 export function localDateTime(iso: string): string {
-  const d = new Date(iso.endsWith("Z") ? iso : `${iso}Z`)
+  const d = new Date(utcIso(iso))
   if (Number.isNaN(d.getTime())) return iso
   // the workspace date format, day first, never the browser's locale ("Sep 24" beside "24 Sep": critique 10 Oct)
   const t = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
@@ -103,7 +104,7 @@ export function activeProjectsView(get: (k: string) => string | null): string {
 
 // "3 h ago" for recent moments, a date beyond a week. Stored times are naive UTC.
 export function timeAgo(iso: string, now: number = Date.now()): string {
-  const t = new Date(iso.endsWith("Z") ? iso : `${iso}Z`).getTime()
+  const t = new Date(utcIso(iso)).getTime()
   if (Number.isNaN(t)) return iso
   const s = Math.round((now - t) / 1000)
   if (s < 45) return "just now"
@@ -335,7 +336,7 @@ export function minutesText(m: number): string {
 
 // A document template's {placeholders} (services/doc_templates.fill): known ones filled, others left as typed.
 // {client}, {project}… and {field:Name} (a custom field), as services/doc_templates.fill reads them
-export const fillPlaceholders = (text: string, values: Record<string, string>) => text.replace(/\{(\w+|field:[^{}\n]{1,60})\}/g, (m, k: string) => (k in values ? values[k] : m))
+export const fillPlaceholders = (text: string, values: Record<string, string>) => text.replace(/\{(\w+|field:[^{}\n]{1,60})\}/g, (m, k: string) => (Object.hasOwn(values, k) ? values[k] : m))
 
 // Who besides the person can see their time on Odin (policy activity_roles)
 export function viewersText(roles: string[]) {
@@ -352,7 +353,8 @@ export function dayBucket(iso: string, now: Date = new Date()): string {
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
   const day = localToday(d), today = localToday(now)
   if (day === today) return "Today"
-  if (day === localToday(new Date(now.getTime() - 864e5))) return "Yesterday"
+  const [y, m, dt] = today.split("-").map(Number)
+  if (day === new Date(Date.UTC(y, m - 1, dt - 1)).toISOString().slice(0, 10)) return "Yesterday"
   return fmtWhen(iso)
 }
 

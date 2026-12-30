@@ -20,7 +20,7 @@ WANT=${*:-$ALL}
 failed=""
 skipped=""
 # Every test_*.py module, named: CI's list and this one are checked against the files by test_v18_meta.
-PYTEST="test_app test_fix_security test_fix_logic test_release_safety test_scheduler_ops test_v18_identity test_v18_notify test_v18_projects test_v18_ops test_v18_client test_v18_leftovers test_v18_infra test_v18_fixes test_v18_resend test_v2_fields test_v2_deps test_v2_switches test_v2_lock test_v2_gates test_v2_intake test_v2_workload test_v2_milestones test_v2_selfserve test_v2_tools test_v2_rules test_v2_notify test_v2_lead test_v2_integrate test_v2_fixes test_v2_review test_v2_hardening test_v2_atomic test_v2_friction test_v2_approver test_v2_repeats test_v2_evidence test_v18_meta"
+PYTEST="test_app test_fix_security test_fix_logic test_release_safety test_scheduler_ops test_v18_identity test_v18_notify test_v18_projects test_v18_ops test_v18_client test_v18_leftovers test_v18_infra test_v18_fixes test_v18_resend test_v2_fields test_v2_deps test_v2_switches test_v2_lock test_v2_gates test_v2_intake test_v2_workload test_v2_milestones test_v2_selfserve test_v2_tools test_v2_rules test_v2_notify test_v2_lead test_v2_integrate test_v2_fixes test_v2_review test_v2_hardening test_v2_atomic test_v2_friction test_v2_approver test_v2_repeats test_v2_evidence test_v2_isolation test_v18_meta"
 
 want() { case " $WANT " in *" $1 "*) return 0 ;; esac; return 1; }
 step() {   # step <name> <description> <command...>
@@ -56,7 +56,8 @@ audit() {
     pins=$(mktemp)
     grep -v 'python_version < "3\.10"' requirements.txt | sed 's/; *python_version >= "3\.10"//' > "$pins"
     echo "auditing requirements.txt as pinned for Python >= 3.10 (production's), not this interpreter's"
-    "$PY" -m pip_audit --no-deps --disable-pip -r "$pins" || code=1
+    # GHSA-rr9w-vmjp-9cg9: unpatched Pillow 13.0.0 ImageMath/TIFF crash; Odin never uses ImageMath and locks Pillow to formats=["PNG"]
+    "$PY" -m pip_audit --no-deps --disable-pip --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r "$pins" || code=1
     rm -f "$pins"
   else echo "pip-audit is not installed in this Python (pip install pip-audit): skipped"; fi
   in_frontend npm audit --omit=dev --audit-level=high || code=1

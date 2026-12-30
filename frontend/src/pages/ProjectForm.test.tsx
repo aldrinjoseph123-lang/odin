@@ -19,7 +19,7 @@ vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api"
 
 describe("ProjectForm", () => {
   it("ticking only the customer-approval box enables Save", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<MemoryRouter initialEntries={["/projects/7/edit"]}><Routes><Route path="/projects/:id/edit" element={<ProjectForm user={admin} />} /></Routes></MemoryRouter>)
     const save = await screen.findByRole("button", { name: "Save changes" })
     await waitFor(() => expect(save).toHaveAttribute("aria-disabled", "true"))   // the snapshot is taken one render after load
@@ -32,7 +32,7 @@ describe("ProjectForm approver", () => {
   const edit = () => render(<MemoryRouter initialEntries={["/projects/7/edit"]}><Routes><Route path="/projects/:id/edit" element={<ProjectForm user={admin} />} /></Routes></MemoryRouter>)
 
   it("offers the Customer contacts as the approver while approval is on, and posts the pick", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     vi.mocked(api.projectForm).mockResolvedValueOnce({ ...data, project: { ...data.project, customer_approval: true, approver_id: null },
       customers: [{ id: 5, name: "Ann" }, { id: 6, name: "Bob" }] } as unknown as api.ProjectFormData)
     edit()

@@ -20,6 +20,9 @@ export function DatePicker({ value, onChange, label, placeholder = "Pick a date"
   const [open, setOpen] = useState(!!autoOpen)
   const selected = value ? parse(value) : undefined
   const pick = (v: string) => { onChange(v); setOpen(false); onClose?.() }
+  const todayIso = localToday()
+  const todayAllowed = (!min || todayIso >= min) && (!max || todayIso <= max)
+  const defaultMonth = selected ?? (min && todayIso < min ? parse(min) : max && todayIso > max ? parse(max) : undefined)
   return (
     <Popover open={open && !disabled} onOpenChange={(o) => { if (disabled) return; setOpen(o); if (!o) onClose?.() }}>
       <PopoverTrigger render={<Button type="button" variant="outline" disabled={disabled} />} aria-label={`${label}: ${value ? fmtDate(value) : "not set"}`} data-value={value}
@@ -29,13 +32,13 @@ export function DatePicker({ value, onChange, label, placeholder = "Pick a date"
       </PopoverTrigger>
       {name && <input type="hidden" name={name} value={value} />}
       <PopoverContent align="start" className="w-auto gap-0 p-0">
-        <Calendar mode="single" selected={selected} defaultMonth={selected} captionLayout="dropdown"
+        <Calendar mode="single" selected={selected} defaultMonth={defaultMonth} captionLayout="dropdown"
           startMonth={new Date(2000, 0)} endMonth={new Date(2100, 11)}
           disabled={[...(min ? [{ before: parse(min)! }] : []), ...(max ? [{ after: parse(max)! }] : [])]}
           onSelect={(d) => d && pick(localToday(d))} autoFocus />
         <div className="flex items-center justify-between gap-2 border-t border-border p-2">
           <span className="flex flex-wrap gap-1">
-            <button type="button" className="rounded-md px-2 py-1 text-[13px] hover:bg-muted" onClick={() => pick(localToday())}>Today</button>
+            {todayAllowed && <button type="button" className="rounded-md px-2 py-1 text-[13px] hover:bg-muted" onClick={() => pick(todayIso)}>Today</button>}
             {/* quick picks from today (advice B4); one outside min/max is left out */}
             {datePresets().filter((p) => (!min || p.value >= min) && (!max || p.value <= max)).map((p) => (
               <button key={p.label} type="button" className="rounded-md px-2 py-1 text-[13px] hover:bg-muted" onClick={() => pick(p.value)}>{p.label}</button>

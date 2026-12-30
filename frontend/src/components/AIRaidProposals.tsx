@@ -25,6 +25,11 @@ export function AIRaidProposals({ projectId, refresh, onAdd }: { projectId: numb
     setBusy(true); setError(null)
     try { await requestProjectAI(projectId, "raid_proposals"); await load() } catch (e) { setError(e instanceof ApiError ? e.message : "Could not ask") } finally { setBusy(false) }
   }
+  async function cancel() {
+    if (!s?.job || busy) return
+    setBusy(true); setError(null)
+    try { await cancelAIJob(projectId, s.job.id); await load() } catch (e) { setError(e instanceof ApiError ? e.message : "That did not work") } finally { setBusy(false) }
+  }
   async function dismiss(i: number) {
     if (!sug) return
     setBusy(true)
@@ -40,10 +45,11 @@ export function AIRaidProposals({ projectId, refresh, onAdd }: { projectId: numb
               : sug ? "Nothing new in the notes that the register does not already hold."
                 : "Look through the last two weeks of notes with AI for risks, issues and decisions nobody has logged."}
           {lastJob?.status === "failed" && <Notice bad>The last look did not finish: {lastJob.error}</Notice>}
+          {lastJob?.result?.skipped && <Notice>{lastJob.result.skipped}</Notice>}
           {error && <Notice bad>{error}</Notice>}
         </div>
         {s.available && !looking && <Button size="sm" variant="outline" loading={busy} onClick={() => void look()}>{sug ? "Look again" : "Look with AI"}</Button>}
-        {looking && s.job && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void cancelAIJob(projectId, s.job!.id).then(load).catch((e: unknown) => setError(e instanceof ApiError ? e.message : "That did not work"))}>Cancel</Button>}
+        {looking && s.job && <Button size="sm" variant="ghost" loading={busy} disabled={busy} onClick={() => void cancel()}>Cancel</Button>}
       </div>
       {looking && s.job && <AIProgress job={s.job} poll={poll} />}
       {sug && open.length > 0 && !looking && (

@@ -16,24 +16,29 @@ export function TitleTips() {
   useEffect(() => {
     let timer: number | undefined
     let current: HTMLElement | null = null
-    const hide = () => { window.clearTimeout(timer); current = null; setTip(null) }
+    let currentText = ""
+    const hide = () => { window.clearTimeout(timer); current = null; currentText = ""; setTip(null) }
     const show = (el: HTMLElement, delay: number) => {
       const text = tipText(el)
       if (!text) return
       window.clearTimeout(timer)
       current = el
+      currentText = text
       timer = window.setTimeout(() => {
         if (current !== el || !el.isConnected) return
+        const fresh = tipText(el)
+        if (!fresh) return
         const r = el.getBoundingClientRect()
-        const below = r.top < 48
-        setTip({ text, x: Math.min(Math.max(r.left + r.width / 2, 128), window.innerWidth - 128), y: below ? r.bottom + 8 : r.top - 8, below })
+        const below = r.top < 96
+        const pad = Math.min(128, Math.floor(window.innerWidth / 2))
+        setTip({ text: fresh, x: Math.min(Math.max(r.left + r.width / 2, pad), window.innerWidth - pad), y: below ? r.bottom + 8 : r.top - 8, below })
       }, delay)
     }
     const target = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>(`[title], [data-tip], button[aria-label], a[aria-label], [role='button'][aria-label], ${CUT}`) : null)
     const over = (e: PointerEvent) => {
       const el = target(e)
       if (!el || el.closest("[data-slot='tooltip-trigger']")) return
-      if (el !== current) show(el, 450)
+      if (el !== current || tipText(el) !== currentText) show(el, 450)
     }
     const out = (e: PointerEvent) => { if (current && !(e.relatedTarget instanceof Node && (current.contains(e.relatedTarget) || box.current?.contains(e.relatedTarget)))) hide() }
     const focus = (e: FocusEvent) => {
@@ -62,7 +67,7 @@ export function TitleTips() {
   if (!tip) return null
   return (
     // the transparent bridge over the 8 px gap keeps the bubble while the pointer crosses to it
-    <div ref={box} role="tooltip" className={cn("fixed z-[110] max-w-60 rounded-md bg-foreground px-2 py-1 text-[12px] leading-snug text-background shadow-pop animate-in fade-in duration-100 before:absolute before:inset-x-0 before:h-2 before:content-['']", tip.below ? "before:-top-2" : "before:-bottom-2")}
+    <div ref={box} role="tooltip" className={cn("fixed z-[110] max-w-60 wrap-anywhere rounded-md bg-foreground px-2 py-1 text-[12px] leading-snug text-background shadow-pop animate-in fade-in duration-100 before:absolute before:inset-x-0 before:h-2 before:content-['']", tip.below ? "before:-top-2" : "before:-bottom-2")}
       style={{ left: tip.x, top: tip.y, transform: `translate(-50%, ${tip.below ? "0" : "-100%"})` }}>
       {tip.text}
     </div>

@@ -1,5 +1,5 @@
 {
- "baseline_at": "2026-10-03T14:27:45.940700",
+ "baseline_at": "2026-01-01T00:00:00",
  "calendar": {
   "off": [],
   "week": [
@@ -12,19 +12,19 @@
  "changes": [
   {
    "author": "Priya Menon",
-   "created_at": "2026-10-28T14:27:45.940700",
+   "created_at": "2026-01-01T00:00:00",
    "field": "end",
-   "new": "2026-12-15",
-   "old": "2026-12-10",
+   "new": "2026-01-01",
+   "old": "2026-01-01",
    "reason": "Waiting on firewall approval",
    "stage": "Closed"
   },
   {
    "author": "Priya Menon",
-   "created_at": "2026-10-26T14:27:45.940700",
+   "created_at": "2026-01-01T00:00:00",
    "field": "end",
-   "new": "2026-12-15",
-   "old": "2026-12-10",
+   "new": "2026-01-01",
+   "old": "2026-01-01",
    "reason": "Waiting on firewall approval",
    "stage": "Sign-off"
   }
@@ -32,11 +32,11 @@
  "closed": false,
  "default_days": 7,
  "finish": {
-  "baseline": "2026-12-10",
+  "baseline": "2026-01-01",
   "days_to_target": 62,
-  "forecast": "2026-12-17",
-  "planned": "2026-12-15",
-  "target": "2026-12-30",
+  "forecast": "2026-01-01",
+  "planned": "2026-01-01",
+  "target": "2026-01-01",
   "vs_baseline_days": 7,
   "vs_target_days": -13
  },
@@ -46,72 +46,72 @@
   "rag": "amber",
   "reasons": [
    "7 d behind the baseline.",
-   "Sensor pilot is 7 d over its 5 d SLA."
+   "Sensor pilot is 6 d over its 5 d SLA."
   ]
  },
- "pct_complete": 27,
+ "pct_complete": 30,
  "project": {
   "id": 1,
   "name": "EDR Rollout - Globex",
-  "start_date": "2026-10-02",
-  "target_end_date": "2026-12-30"
+  "start_date": "2026-01-01",
+  "target_end_date": "2026-01-01"
  },
  "stages": [
   {
    "actual_days": 3.7,
-   "actual_end": "2026-10-08",
-   "actual_start": "2026-10-02",
-   "base_end": "2026-10-07",
-   "base_start": "2026-10-02",
-   "forecast_end": "2026-10-08",
+   "actual_end": "2026-01-01",
+   "actual_start": "2026-01-01",
+   "base_end": "2026-01-01",
+   "base_start": "2026-01-01",
+   "forecast_end": "2026-01-01",
    "forecast_reason": null,
-   "forecast_start": "2026-10-02",
+   "forecast_start": "2026-01-01",
    "id": 1,
    "name": "PO Received",
-   "plan_end": "2026-10-07",
-   "plan_start": "2026-10-02",
+   "plan_end": "2026-01-01",
+   "plan_start": "2026-01-01",
    "planned_days": 3,
    "position": 0,
    "sla_days": null,
    "slip_days": 1,
    "status": "done",
-   "suggested_end": "2026-10-13",
-   "suggested_start": "2026-10-02"
+   "suggested_end": "2026-01-01",
+   "suggested_start": "2026-01-01"
   },
   {
-   "actual_days": 3.7,
-   "actual_end": "2026-10-14",
-   "actual_start": "2026-10-08",
-   "base_end": "2026-10-17",
-   "base_start": "2026-10-07",
-   "forecast_end": "2026-10-14",
+   "actual_days": 4.4,
+   "actual_end": "2026-01-01",
+   "actual_start": "2026-01-01",
+   "base_end": "2026-01-01",
+   "base_start": "2026-01-01",
+   "forecast_end": "2026-01-01",
    "forecast_reason": null,
-   "forecast_start": "2026-10-08",
+   "forecast_start": "2026-01-01",
    "id": 2,
    "name": "Scoping",
-   "plan_end": "2026-10-17",
-   "plan_start": "2026-10-07",
-   "planned_days": 7,
+   "plan_end": "2026-01-01",
+   "plan_start": "2026-01-01",
+   "planned_days": 8,
    "position": 1,
    "sla_days": null,
    "slip_days": -3,
    "status": "done",
-   "suggested_end": "2026-10-22",
-   "suggested_start": "2026-10-13"
+   "suggested_end": "2026-01-01",
+   "suggested_start": "2026-01-01"
   }
  ],
- "today": "2026-10-29",
+ "today": "2026-01-01",
  "visits": [
   {
    "days": 3.7,
-   "entered": "2026-10-02",
-   "left": "2026-10-08",
+   "entered": "2026-01-01",
+   "left": "2026-01-01",
    "stage": "PO Received"
   },
   {
-   "days": 3.7,
-   "entered": "2026-10-08",
-   "left": "2026-10-14",
+   "days": 4.4,
+   "entered": "2026-01-01",
+   "left": "2026-01-01",
    "stage": "Scoping"
   }
  ],

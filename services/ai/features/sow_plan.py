@@ -50,7 +50,18 @@ def gather(project_id, given=None):
     project = db.execute("SELECT name, client, product_name, vendor_name FROM projects WHERE id = ? AND deleted_at IS NULL", (project_id,)).fetchone()
     if project is None:
         raise AIError("The rollout no longer exists", "gate")
-    ids = [int(i) for i in (given or {}).get("document_ids") or [] if str(i).isdigit()]
+    raw_ids = (given or {}).get("document_ids") if isinstance(given, dict) else None
+    ids = []
+    if isinstance(raw_ids, list):
+        for i in raw_ids:
+            if isinstance(i, bool):
+                continue
+            if isinstance(i, int) and i > 0:
+                ids.append(i)
+            elif isinstance(i, str) and i.isascii() and i.isdigit() and int(i) > 0:
+                ids.append(int(i))
+            if len(ids) >= 20:
+                break
     if not ids:
         ids = [d["id"] for d in documents(project_id)["documents"] if d["likely"]][:3]
     docs, problems = [], []

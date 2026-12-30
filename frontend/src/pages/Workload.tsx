@@ -15,10 +15,10 @@ import { cellTitle, hrs, LEVEL_BAR, LEVEL_TEXT, levelWord, weekLabel } from "@/l
 // People › Workload: the next four weeks per person, hours against capacity.
 // A week is amber from the workspace's "heavy" share and red over capacity; the
 // word is printed beside the colour. A row opens the person's tasks.
-function Cell({ c, capacity, to }: { c: WorkloadCell; capacity: number; to: string }) {
+function Cell({ c, i, capacity, to }: { c: WorkloadCell; i: number; capacity: number; to: string }) {
   const word = levelWord(c.level)
   return (
-    <Link to={to} title={cellTitle(c, capacity)} aria-label={`${weekLabel(c.week, 1)}: ${cellTitle(c, capacity)}${word ? `. ${word}` : ""}`}
+    <Link to={to} title={cellTitle(c, capacity)} aria-label={`${weekLabel(c.week, i)}: ${cellTitle(c, capacity)}${word ? `. ${word}` : ""}`}
       className="block rounded-lg px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <span className="flex items-baseline justify-between gap-2 text-[13px]">
         <span className="font-medium tabular-nums">{hrs(c.hours)}</span>
@@ -69,7 +69,7 @@ export default function Workload(_props: { user: User }) {
                     </span>
                   </Link>
                 </th>
-                {p.weeks.map((c) => <td key={c.week} className="px-1 py-1 align-middle"><Cell c={c} capacity={p.capacity} to={`/people/${p.id}`} /></td>)}
+                {p.weeks.map((c, i) => <td key={c.week} className="px-1 py-1 align-middle"><Cell c={c} i={i} capacity={p.capacity} to={`/people/${p.id}`} /></td>)}
               </tr>
             ))}
           </tbody>

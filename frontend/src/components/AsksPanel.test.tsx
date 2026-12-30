@@ -26,7 +26,7 @@ vi.mock("@/lib/api", async (orig) => ({
 
 describe("What we need from you", () => {
   it("does each ask in place: a tick, a file, a form that waits for its required answers", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<AsksPanel projectId={7} staff={false} today="2026-10-16" />)
     expect(await screen.findByRole("region", { name: "What we need from you" })).toHaveTextContent("3 open")
     expect(screen.getByText(/overdue · due/)).toBeInTheDocument()

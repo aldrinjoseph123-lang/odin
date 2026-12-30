@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import { CircleAlert } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { SIGNED_OUT } from "@/lib/api"
@@ -37,10 +38,10 @@ export function LoadError({ message, back }: { message: string; back?: { href: s
         <span className="min-w-0 flex-1">{message}</span>
         {signedOut
           ? <a href={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className={buttonVariants({ size: "sm" })}>Sign in</a>
-          : back ? <a href={back.href} className={buttonVariants({ size: "sm", variant: "outline" })}>{back.label}</a>
+          : back ? <Link to={back.href} className={buttonVariants({ size: "sm", variant: "outline" })}>{back.label}</Link>
           : <>
               <Button size="sm" variant="outline" onClick={() => location.reload()}>Try again</Button>
-              <a href="/" className={buttonVariants({ size: "sm", variant: "ghost" })}>Back to Odin</a>
+              <Link to="/" className={buttonVariants({ size: "sm", variant: "ghost" })}>Back to Odin</Link>
             </>}
       </div>
     </div>

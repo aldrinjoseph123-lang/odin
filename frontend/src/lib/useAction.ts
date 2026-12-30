@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
 
@@ -11,7 +11,10 @@ export type ActNote = { text: string; bad?: boolean }
 export function useAction(after?: () => unknown, { quiet = false } = {}) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<ActNote | null>(null)
+  const runningRef = useRef(false)
   const act = useCallback(async (fn: () => Promise<unknown>, done?: string) => {
+    if (runningRef.current) return false
+    runningRef.current = true
     setBusy(true); setNote(null)
     try { await fn(); if (done) setNote({ text: done }); return true }
     catch (e) {
@@ -19,7 +22,10 @@ export function useAction(after?: () => unknown, { quiet = false } = {}) {
       if (quiet) toast(text, { tone: "bad" }); else setNote({ text, bad: true })
       return false
     }
-    finally { await after?.(); setBusy(false) }   // a failure part-way may have changed things too
+    finally {
+      try { await after?.() }
+      finally { runningRef.current = false; setBusy(false) }
+    }
   }, [after, quiet])
   return { busy, note, setNote, act }
 }

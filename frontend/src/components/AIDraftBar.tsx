@@ -37,7 +37,7 @@ export function AIDraftBar<T>({ projectId, feature, idle, working, note, onUse, 
         </>
       )}
       {s.available && !drafting && <Button size="sm" variant="outline" loading={busy} onClick={() => void act(() => requestProjectAI(projectId, feature, input?.()))}>{sug ? again : ask}</Button>}
-      {drafting && s.job && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => cancelAIJob(projectId, s.job!.id))}>Cancel</Button>}
+      {drafting && s.job && <Button size="sm" variant="ghost" loading={busy} onClick={() => void act(() => cancelAIJob(projectId, s.job!.id))}>Cancel</Button>}
       {drafting && s.job && <div className="basis-full"><AIProgress job={s.job} poll={poll} /></div>}
     </div>
   )

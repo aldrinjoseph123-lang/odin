@@ -118,7 +118,7 @@ def restore_test(zip_path):
     inside and list any document it names that is not in the archive (a
     warning: the backup is still good)."""
     try:
-        with zipfile.ZipFile(zip_path) as zf, tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(zip_path) as zf, tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(zip_path))) as tmp:
             bad = zf.testzip()
             if bad:
                 return False, f"corrupt entry {bad}"
@@ -152,9 +152,10 @@ def _prune_local(keep_args, keep_pre_update):
             os.remove(os.path.join(_backup_dir(), name))
 
 
-def _copy_share(zip_path, folder, keep_args, prune=True):
-    if not folder or not os.path.isabs(folder):
-        return False, "no share folder set"
+SHARE_COPY_TIMEOUT = 120   # seconds: a hung NFS/SMB mount must not block the scheduler's clock thread forever
+
+
+def _copy_share_direct(zip_path, folder, keep_args, prune=True):
     if not os.path.isdir(folder):
         return False, f"{folder} is not mounted"
     final = os.path.join(folder, os.path.basename(zip_path))
@@ -168,10 +169,39 @@ def _copy_share(zip_path, folder, keep_args, prune=True):
         except OSError:
             pass
         return False, str(exc)
-    names = os.listdir(folder)
-    for name in (set(names) - retention_keep(names, *keep_args)) if prune else ():
-        os.remove(os.path.join(folder, name))
+    if prune:
+        try:
+            names = os.listdir(folder)
+            for name in set(names) - retention_keep(names, *keep_args):
+                os.remove(os.path.join(folder, name))
+        except OSError as exc:
+            return False, f"copied, but pruning old copies failed: {exc}"
     return True, None
+
+
+def _copy_share(zip_path, folder, keep_args, prune=True):
+    if not folder or not os.path.isabs(folder):
+        return False, "no share folder set"
+    import subprocess
+    root = os.path.dirname(os.path.abspath(__file__))
+    code = (
+        "import json, sys; from backup import _copy_share_direct; "
+        "a = json.loads(sys.argv[1]); "
+        "ok, err = _copy_share_direct(a[0], a[1], tuple(a[2]), a[3]); "
+        "print(json.dumps([ok, err]))"
+    )
+    payload = json.dumps([zip_path, folder, list(keep_args), bool(prune)])
+    try:
+        done = subprocess.run([sys.executable, "-c", code, payload], cwd=root, capture_output=True, text=True, timeout=SHARE_COPY_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return False, f"network share copy timed out after {SHARE_COPY_TIMEOUT} s"
+    if done.returncode != 0:
+        return False, (done.stderr or done.stdout or f"exit {done.returncode}").strip()[:300]
+    try:
+        ok, err = json.loads(done.stdout)
+        return bool(ok), err
+    except ValueError:
+        return False, "network share copy returned an unreadable reply"
 
 
 def _copy_graph(zip_path, folder, drive, keep_args, prune=True):
@@ -247,7 +277,7 @@ def _run_backup(trigger, actor, local_only):
             if name.startswith(PARTIAL):
                 os.remove(os.path.join(_backup_dir(), name))
         _room(con)
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(dir=_backup_dir()) as tmp:
             snapshot = _snapshot(tmp)
             manifest = _manifest(snapshot)
             # created 0600 (never world-readable, whatever the umask): it carries guest tokens and every document;

@@ -32,7 +32,6 @@ import time
 from datetime import datetime
 from urllib.parse import urlencode
 
-import requests
 from flask import abort, flash, jsonify, redirect, request, session, url_for
 from markupsafe import escape
 
@@ -40,6 +39,7 @@ from core import app, external_url, login_required, permission_required
 from db import get_db, get_setting, set_setting
 from routes.auth import safe_next_url, start_session
 from security import clean_text
+from services import http as requests
 from services.audit import audit_log
 from services.sealed import seal, unseal
 
@@ -61,6 +61,17 @@ def sso_configured():
 def sso_enforced():
     """Staff must use Microsoft; passwords only for flagged accounts."""
     return sso_configured() and get_setting("sso_enforced") == "1"
+
+
+def has_break_glass_admin(db, exclude_user_id=None):
+    """True if at least one active internal Admin can still sign in with a real password."""
+    sql = ("SELECT 1 FROM users WHERE role = 'Admin' AND active = 1 AND kind = 'internal' "
+           "AND password_login = 1 AND password_hash LIKE '%$%'")
+    params = ()
+    if exclude_user_id is not None:
+        sql += " AND id != ?"
+        params = (exclude_user_id,)
+    return db.execute(sql, params).fetchone() is not None
 
 
 def _b64url(data):
@@ -305,9 +316,8 @@ def settings_sso():
     if want and not sso_configured():
         flash("Save the app registration before requiring Microsoft sign-in", "error")
         return redirect(url_for("settings_section", section="security"))
-    if want and not get_db().execute(
-            "SELECT 1 FROM users WHERE role = 'Admin' AND active = 1 AND kind = 'internal' AND password_login = 1").fetchone():
-        flash("Give at least one active admin \"Can sign in with a password\" on the Users page first — it is the way back in if Microsoft is unavailable")
+    if want and not has_break_glass_admin(get_db()):
+        flash("Give at least one active admin with a password \"Can sign in with a password\" on the Users page first — it is the way back in if Microsoft is unavailable")
         return redirect(url_for("settings_section", section="security"))
     set_setting("sso_enforced", "1" if want else "0")
     audit_log("update_sso_settings", "settings", None, "microsoft sign-in",
@@ -377,8 +387,7 @@ def user_password_login(user_id):
         flash("Only an admin can change how an admin signs in", "error")
         return redirect(url_for("users"))
     on = request.form.get("allowed") == "on"
-    if not on and sso_enforced() and user["role"] == "Admin" and not db.execute(
-            "SELECT 1 FROM users WHERE role = 'Admin' AND active = 1 AND password_login = 1 AND id != ?", (user_id,)).fetchone():
+    if not on and sso_enforced() and user["role"] == "Admin" and not has_break_glass_admin(db, exclude_user_id=user_id):
         flash("Keep at least one admin who can sign in with a password while Microsoft sign-in is required", "error")
         return redirect(url_for("users"))
     db.execute("UPDATE users SET password_login = ? WHERE id = ?", (1 if on else 0, user_id))

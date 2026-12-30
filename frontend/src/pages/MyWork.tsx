@@ -68,7 +68,8 @@ function DueButton({ t, late, onChange }: { t: WorkTask; late: number; onChange:
 
 export default function MyWork({ user }: { user: User }) {
   const { data: d, error, reload: load } = useLoad("my-work", myWork)
-  const [busy, setBusy] = useState<number | null>(null)
+  const [busyIds, setBusyIds] = useState<Set<number>>(() => new Set())
+  const markBusy = (id: number, on: boolean) => setBusyIds((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next })
   // the rollout filter is remembered (advice B1); one the person has left falls back to every rollout
   const [kept, setProject] = usePref<number | null>("mywork.project", null)
   const project = kept && d?.projects.some((p) => p.id === kept) ? kept : null
@@ -80,22 +81,22 @@ export default function MyWork({ user }: { user: User }) {
   const peak = Math.max(1, ...d.done_by_day.map((x) => x.count))
   // a tick leaves the list; the toast's Undo brings the task back
   async function tick(t: WorkTask) {
-    if (busy === t.id) return   // the box stays focusable while it saves (review P2-41), so a second press lands here
+    if (busyIds.has(t.id)) return   // the box stays focusable while it saves (review P2-41), so a second press lands here
     // a task waiting on open work: only an Admin ticks it, after saying so (audited as an override)
     if (t.blocked_by?.length && !(await askConfirm(`Tick ${t.title} anyway? It waits on ${t.blocked_by.map((x) => x.title).join(", ")}. Your override goes in the audit log.`, "Tick"))) return
-    setBusy(t.id)
+    markBusy(t.id, true)
     try {
       await toggleTask(t.project_id, t.id, true)
       toast(`Done: ${t.title}`, { action: { label: "Undo", run: () => void toggleTask(t.project_id, t.id, false).then(load).catch(() => toast("Could not reopen it", { tone: "bad" })) } })
       await load()
-    } catch (e) { toast(e instanceof ApiError ? e.message : "That did not save", { tone: "bad" }) } finally { setBusy(null) }
+    } catch (e) { toast(e instanceof ApiError ? e.message : "That did not save", { tone: "bad" }) } finally { markBusy(t.id, false) }
   }
   // set or move a task's date (the task is the person's own, so it stays assigned to them)
   async function redate(t: WorkTask, due: string) {
-    if (busy === t.id) return
-    setBusy(t.id)
+    if (busyIds.has(t.id)) return
+    markBusy(t.id, true)
     try { await editTask(t.project_id, t.id, { title: t.title, assignee_id: user.id, due_date: due || null }); toast(due ? `${t.title}: due ${fmtDate(due)}` : `${t.title}: no date`); await load() }
-    catch (e) { toast(e instanceof ApiError && e.status === 403 ? "Only someone who manages this rollout's tasks can move its date." : e instanceof ApiError ? e.message : "That did not save", { tone: "bad" }) } finally { setBusy(null) }
+    catch (e) { toast(e instanceof ApiError && e.status === 403 ? "Only someone who manages this rollout's tasks can move its date." : e instanceof ApiError ? e.message : "That did not save", { tone: "bad" }) } finally { markBusy(t.id, false) }
   }
   const tiles: { label: string; value: number; sub: ReactNode; icon: typeof Layers; tone?: "bad" | "warn" }[] = [
     { label: "Open tasks", value: c.open, sub: `${c.due_week} due this week`, icon: CheckSquare },
@@ -119,7 +120,7 @@ export default function MyWork({ user }: { user: User }) {
       <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section className="panel p-4" aria-label="My tasks">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <h2 className="text-[14px] font-semibold">Tasks <span className="font-normal text-muted-foreground">{d.tasks.length} open, most urgent first</span></h2>
+            <h2 className="text-[14px] font-semibold">Tasks <span className="font-normal text-muted-foreground">{groups.reduce((n, g) => n + g.tasks.length, 0)} open{project ? " here" : ""}, most urgent first</span></h2>
             {d.projects.length > 1 && (
               <select value={project ?? ""} onChange={(e) => setProject(e.target.value ? Number(e.target.value) : null)} aria-label="Only this rollout" className={cn(filterSelect, "ml-auto")}>
                 <option value="">Every rollout</option>
@@ -138,10 +139,10 @@ export default function MyWork({ user }: { user: User }) {
                   const held = !!t.blocked_by?.length && user.role !== "Admin"
                   return (
                     <li key={t.id} className="flex items-center gap-3 py-2">
-                      <button type="button" disabled={held} aria-disabled={busy === t.id || undefined} onClick={() => tick(t)} aria-label={`Complete ${t.title}`}
+                      <button type="button" disabled={held} aria-disabled={busyIds.has(t.id) || undefined} onClick={() => tick(t)} aria-label={`Complete ${t.title}`}
                         title={t.blocked_by?.length ? `Waits on ${t.blocked_by.map((x) => x.title).join(", ")}` : undefined}
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-control bg-background hover:border-foreground disabled:cursor-default disabled:opacity-50 aria-disabled:opacity-50">
-                        {busy === t.id && <Check className="h-3 w-3 text-muted-foreground" />}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-control bg-background hover:border-foreground disabled:cursor-default disabled:opacity-50 aria-disabled:opacity-50">
+                        {busyIds.has(t.id) && <Check className="h-3.5 w-3.5 text-muted-foreground" />}
                       </button>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium" title={t.title}>{t.title}</span>

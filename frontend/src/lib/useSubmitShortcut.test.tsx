@@ -15,7 +15,7 @@ function Form({ onSend, required }: { onSend: () => void; required?: boolean }) 
 
 describe("Ctrl/⌘ Enter sends the form (B5)", () => {
   it("submits from a textarea with Ctrl or Meta, once", async () => {
-    const user = userEvent.setup(), send = vi.fn()
+    const user = userEvent.setup({ delay: null }), send = vi.fn()
     render(<Form onSend={send} />)
     await user.type(screen.getByLabelText("Message"), "hello")
     await user.keyboard("{Control>}{Enter}{/Control}")
@@ -23,13 +23,13 @@ describe("Ctrl/⌘ Enter sends the form (B5)", () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
   it("leaves a plain Enter to the textarea", async () => {
-    const user = userEvent.setup(), send = vi.fn()
+    const user = userEvent.setup({ delay: null }), send = vi.fn()
     render(<Form onSend={send} />)
     await user.type(screen.getByLabelText("Message"), "a{Enter}b")
     expect(send).not.toHaveBeenCalled()
   })
   it("still runs the form's own checks", async () => {
-    const user = userEvent.setup(), send = vi.fn()
+    const user = userEvent.setup({ delay: null }), send = vi.fn()
     render(<Form onSend={send} required />)
     await user.click(screen.getByLabelText("Message"))
     await user.keyboard("{Control>}{Enter}{/Control}")

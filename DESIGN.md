@@ -9,20 +9,20 @@ colors:
   on-accent: "#1C3A8C"
   accent-text: "#2F47D6"
   accent-wash: "#EEF2FF"
-  accent-ring: "#7090FF"
+  accent-ring: "#6483F8"
   paper: "#F7F7F8"
   muted-fill: "#F3F4F6"
   muted-text: "#5B6270"
   chrome-text: "#4B4F58"
   hairline: "#E9EAF0"
   stroke: "#D0D3DA"
-  destructive: "#D6372F"
+  destructive: "#BE2E27"
   ok: "#177A42"
   ok-soft: "#E6F6EC"
   ok-line: "#1F9D55"
   warn: "#8A5300"
   warn-soft: "#FFF4E0"
-  warn-line: "#E39B1D"
+  warn-line: "#B87300"
   bad: "#B4231C"
   bad-soft: "#FDECEB"
   bad-line: "#E0463D"
@@ -283,7 +283,7 @@ A white-and-ink neutral system with one pastel accent per user (blue by default)
 - **Blue Accent Fill** (`--primary`, `#CCDAFF`, with `--primary-foreground` `#1C3A8C`): the default of nine pastel accents (blue again since 10 Oct 2026; red was the default 9–10 Oct). Fills the primary button ("New project", "Move to …") and the current nav pill, always with the deep foreground as its text, never white. The other accents swap the same five tokens (see Themes and accents).
 - **Blue Accent Text** (`--primary-text`, `#2F47D6`): the accent whenever it is *text* or a thin mark on white (links, the selected settings item's bar, chart marks). The pastel fill itself does not clear AA as text or as a line on white; this step does.
 - **Accent Wash** (`--accent`, `#EEF2FF`, with `--accent-foreground` `#2F47D6`): the selected rollout row's fill and the nav avatar's fill. Selection is always wash + accent border, never a solid block.
-- **Accent Ring** (`--ring`, `#7090FF`): the focus ring, at 50%.
+- **Accent Ring** (`--ring`, `#6483F8`): the focus ring, solid for WCAG 1.4.11 contrast.
 
 ### Neutral
 - **Ground** (`--background`, the accent at 7% over `#F6F6F9`): the page behind the cards; each accent re-tints it.
@@ -295,7 +295,7 @@ A white-and-ink neutral system with one pastel accent per user (blue by default)
 - **Chrome Text** (`--nav-fg`, `#4B4F58`): a darker grey for UI chrome that must read but not compete: nav links at rest, unselected filter chips, rail section labels ("Next up", "ETA", "Recent"), upcoming stage names, avatar initials.
 - **Hairline** (`--border`, `#E9EAF0`): every 1 px divider, panel border, header bottom border, resizable handle, task-list dividers, the card ring is ink at 10% which reads the same.
 - **Stroke** (`--input`, `#D0D3DA`): a step darker for geometry that must be visible at 1.5 px on white — input borders, upcoming stepper dots and connectors, dashed "next" stage nodes, task checkboxes.
-- **Destructive** (`--destructive`, `#D6372F`): form-error text in `Alert` and the destructive button/badge variants. Not a rollout state; rollout lateness uses `--bad`.
+- **Destructive** (`--destructive`, `#BE2E27`): form-error text in `Alert` and the destructive button/badge variants. Not a rollout state; rollout lateness uses `--bad`.
 
 ### State triplets
 Each rollout state owns three tokens: a **text** shade (AA on white and on its own soft fill), a **soft** fill, and a **line** shade for strokes, dots and bars. The build uses them strictly by role.
@@ -304,7 +304,7 @@ Each rollout state owns three tokens: a **text** shade (AA on white and on its o
 |---|---|---|---|---|
 | done (stage status) | `--ok` `#177A42` | `--ok-soft` `#E6F6EC` | `--ok-line` `#1F9D55` | done stage nodes (soft fill + line border + check), done stepper dots and connectors, success notice |
 | `on_track` | — | — | `--ok-line` | no chip, no row dot, no colour; the stepper's current dot is ink-ringed with muted; `ok-line` is only the class mapping for the dot, rendered transparent on rows |
-| `due_soon` | `--warn` `#8A5300` | `--warn-soft` `#FFF4E0` | `--warn-line` `#E39B1D` | amber chip "At risk · due 30 Nov", amber row dot, amber ring on the current node/dot |
+| `due_soon` | `--warn` `#8A5300` | `--warn-soft` `#FFF4E0` | `--warn-line` `#B87300` | amber chip "At risk · due 30 Nov", amber row dot, amber ring on the current node/dot |
 | `over_sla` | `--warn` | `--warn-soft` | `--warn-line` | same amber triplet as `due_soon`; the chip's reason ("At risk · 3 d over SLA") and the amber bar on the time strip distinguish it |
 | `overdue` | `--bad` `#B4231C` | `--bad-soft` `#FDECEB` | `--bad-line` `#E0463D` | red chip "Off track · overdue 237 d", red row dot, red ring on current node/dot, "83 d late" in ETA |
 
@@ -447,7 +447,7 @@ A two-button group (`List` / `LayoutGrid` icons, `aria-pressed`) in the header s
 - Each area opens with its 17 px title and a one-line muted lede, then numbered panels. Policy fields are drawn from the server's list: label (13 px medium), control, then 12 px muted help ending with the allowed range. Multi-choices are chips (accent wash + border when on). Save stays disabled until something changes.
 
 ### Themes and accents (added 27 Sep 2026 at the user's request)
-- **Three themes, per user:** light (the world above), dark, and follow the OS. Dark keeps the world's grammar and inverts the ground: background `#0F1115`, surfaces `#15181E`, hairlines `#262B34`, ink `#E7E8EC`, muted text `#9AA0AB`. State colours keep their meaning with lighter text shades (`ok #4FD08A`, `warn #F2B84B`, `bad #F58C86`) on deep soft fills so chips stay at AA.
+- **Three themes, per user:** light (the world above), dark, and follow the OS. Dark keeps the world's grammar and inverts the ground: background `#0E1014`, surfaces `#171A21`, hairlines `#262B34`, ink `#E7E8EC`, muted text `#9AA0AB`. State colours keep their meaning with lighter text shades (`ok #4FD08A`, `warn #F2B84B`, `bad #F58C86`) on deep soft fills so chips stay at AA.
 - **Nine pastel accents (9 Oct 2026, supersedes the 27 Sep set):** blue (the default again from 10 Oct 2026: fill `#CCDAFF` / text on fill `#1C3A8C` / accent text `#2F47D6`), red, indigo, violet, teal, green, sky, plum, ink. Each sets `--primary` (pastel fill), `--primary-foreground` (deep text on the fill, never white), `--primary-text`, `--accent`, `--accent-foreground` and `--ring`; in dark the text shade lifts (e.g. red `#FDA4B4`) and the wash deepens. **The State-Safe Accent Rule** (10 Oct 2026, replaces the Rose-Not-Alarm Rule): an accent whose text or wash could pass for a state keeps its hue only in the pastel fill. Red (overdue) and green (done) are offered, but their accent text, wash and ring fall back to ink and neutral (`index.css`, the state-safe block), so a selected row or a link never reads as late or finished. Blue is the default because the 10 Oct critique found the red accent's text (`#B4143C`) matched overdue (`#B4231C`). Today is drawn in ink.
 - **Where it is chosen:** Account → Appearance (theme chips, accent swatches with a hairline ring so ink shows on dark); the header's sun / moon / monitor button cycles the theme in one click. Applied before first paint, so there is no flash.
 - **Avatars:** a picture replaces the initials wherever a person appears (header, rollout team stack, task assignee, team rail and panel, users table); initials remain the fallback. Account → Picture uploads PNG / JPG / GIF / WebP up to 2 MB.
@@ -482,7 +482,7 @@ A two-button group (`List` / `LayoutGrid` icons, `aria-pressed`) in the header s
 - **Label:** 14 px medium, 8 px above the field. Invalid: destructive border + 20% destructive ring. Disabled: 50% opacity, Stroke at 50% fill.
 
 ### Navigation
-72 px bar on the page ground (9 Oct 2026; 36 px pills, Log out in the avatar menu — see the refresh), no border: the logo left (28 px raven mark + 15 px wordmark), then the section links as a white pill bar (`rounded-full bg-card p-1 shadow-card`) of 32 px pills — "Dashboard · Flow · My work · Projects · Cycle time · Alerts · Settings" in 13 px medium Chrome Text, hover to Muted Fill, the current one filled in the accent with white text. Right cluster: the search as a 36 px white pill with `shadow-card`, "New project" (primary `sm`) or a "Read-only" secondary badge for Viewers, bell, theme button, a 28 px avatar (Accent Wash fill, accent-text initials), "Log out" as a text button. Below `lg` (1024 px) the links collapse behind a 36 px menu icon button, while bell, theme button and avatar stay visible, and drop down as a white `rounded-2xl` sheet with `shadow-pop`, 12 px inset from the edges, links stacked as pills. A skip link becomes a primary pill at the top-left on focus.
+72 px bar on the page ground (9 Oct 2026; 36 px pills, Log out in the avatar menu — see the refresh), no border: the logo left (28 px raven mark + 15 px wordmark), then the section links as a white pill bar (`rounded-full bg-card p-1 shadow-card`) of 32 px pills — "Dashboard · Flow · My work · Projects · Cycle time · Alerts · Settings" in 13 px medium Chrome Text, hover to Muted Fill, the current one filled in the accent with white text. Right cluster: the search as a 36 px white pill with `shadow-card`, "New project" (primary `sm`) or a "Read-only" secondary badge for Viewers, bell, theme button, a 28 px avatar (Accent Wash fill, accent-text initials), "Log out" as a text button. Below `xl` (1280 px) the links collapse behind a 36 px menu icon button, while bell, theme button and avatar stay visible, and drop down as a white `rounded-2xl` sheet with `shadow-pop`, 12 px inset from the edges, links stacked as pills. A skip link becomes a primary pill at the top-left on focus.
 
 ### My work and People (30 Sep 2026)
 **My work**: four tiles (open tasks, overdue in `bad`, done this week, my rollouts in `warn` when any is stuck), then a 1.6 : 1 split — tasks grouped under 12 px semibold group heads (Overdue in `bad`, Today in `warn`, then This week, Later, No date), each row a 20 px tick square that finishes the task in place, title over rollout · stage, the date or "n d late" chip at the right, a select to narrow to one rollout; beside it a 14-day done strip (accent bars, muted when zero) and the person's rollouts with role chip, stepper, stage and state. **People**: cards on a 1 / 2 / 3 / 4 column grid — 44 px avatar, name and role, four tonal figure tiles (rollouts, open, late in `bad`, done 30 d), a 6 px on-time / late bar — the whole card a link. **A person**: 56 px avatar with name, role, email and last seen, a primary "Notify" pill; four tiles; then contribution (eight weekly accent bars, the peak labelled), active rollouts, pending, upcoming (date tiles), and "Recently" across two columns. Notify is a `Dialog` with a textarea and an optional rollout select; the confirmation is a status line.

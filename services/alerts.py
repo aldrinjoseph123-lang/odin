@@ -195,8 +195,11 @@ def build_alerts(projects):
         sla = stage_sla_state(p, slas, terminal, now=datetime.utcnow())
         if sla and sla["breached"]:
             alerts["stage_sla_breach"].append(p)
-        if datetime.fromisoformat(p["updated_at"]) < stale_cutoff:
-            alerts["stale"].append(p)
+        try:
+            if p["updated_at"] and datetime.fromisoformat(p["updated_at"]) < stale_cutoff:
+                alerts["stale"].append(p)
+        except (ValueError, TypeError):
+            pass
         for rule in bottlenecks.get(p["id"], {}):
             alerts[rule].append(p)
         if p["id"] in missed:
@@ -206,10 +209,12 @@ def build_alerts(projects):
     return alerts
 
 
-def project_states(projects, alerts=None):
+def project_states(projects, alerts=None, include_sla=True):
     """project id -> overdue | over_sla | due_soon | on_track: one state each,
-    in the Flow's order (routes/api._flow_state), so every count agrees."""
+    in the Flow's order (routes/api._flow_state), so every count agrees.
+    External callers pass include_sla=False so internal SLA breaches never leak."""
     alerts = build_alerts(projects) if alerts is None else alerts
-    stuck = {"overdue": {p["id"] for p in alerts["project_overdue"]}, "over_sla": {p["id"] for p in alerts["stage_sla_breach"]},
+    stuck = {"overdue": {p["id"] for p in alerts["project_overdue"]},
+             "over_sla": {p["id"] for p in alerts["stage_sla_breach"]} if include_sla else set(),
              "due_soon": {p["id"] for p in alerts["project_due_soon"]}}
     return {p["id"]: next((k for k in ("overdue", "over_sla", "due_soon") if p["id"] in stuck[k]), "on_track") for p in projects}

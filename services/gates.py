@@ -76,7 +76,10 @@ def blocked(project, new_stage, rows=None, loaded=None):
         return []
     passed = rows[names.index(project["stage"]):names.index(new_stage)]   # empty for a move back
     out = []
-    if passed:   # the customer declined the stage being left: it waits for their approval
+    # The customer declined the stage being left: it waits for their approval, whichever way the move goes.
+    # Held for a move back too (security review, 14 Nov 2026): back one stage and forward past the declined
+    # one walked round the pause with no reason typed and no audit row.
+    if new_stage != project["stage"]:
         from services import approvals
         no = loaded["declined"].get(pid) if loaded else approvals.declined(project, db)
         if no:

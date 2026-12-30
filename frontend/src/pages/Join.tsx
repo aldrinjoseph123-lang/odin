@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type FormEvent } from "react"
-import { useParams } from "react-router-dom"
+import { Link, useParams } from "react-router-dom"
 import { CheckCircle2 } from "lucide-react"
 import { AuthHeading, AuthLayout } from "@/components/Brand"
 import { Notice } from "@/components/Notice"
@@ -41,7 +41,7 @@ export default function Join() {
     <AuthLayout>
       <AuthHeading title="This sign-up link does not work">It may have expired, been used up or been revoked. Ask whoever sent it for a new one; if you already have an account, sign in.</AuthHeading>
       <p className="text-[13px] text-muted-foreground">{bad}</p>
-      <a href="/login" className="mt-6 inline-block text-[14px] text-primary-text hover:underline">Go to sign-in</a>
+      <Link to="/login" className="mt-6 inline-block text-[14px] text-primary-text hover:underline">Go to sign-in</Link>
     </AuthLayout>
   )
   if (!info) return <AuthLayout><p className="text-sm text-muted-foreground">Opening your invitation…</p></AuthLayout>
@@ -49,7 +49,7 @@ export default function Join() {
     <AuthLayout>
       <AuthHeading title="Request sent"><span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-ok" aria-hidden /> An admin will review it.</span></AuthHeading>
       <p className="text-[14px] text-muted-foreground">Once approved, sign in with <b className="text-foreground">{f.username}</b> and the password you chose{info.project ? `; you will already be on ${info.project}` : ""}. Odin emails <b className="text-foreground">{f.email}</b> when that happens; until then sign-in will not work.</p>
-      <a href="/login" className="mt-6 inline-block text-[14px] text-primary-text hover:underline">Go to sign-in</a>
+      <Link to="/login" className="mt-6 inline-block text-[14px] text-primary-text hover:underline">Go to sign-in</Link>
     </AuthLayout>
   )
   // the same field as the other sign-in pages: 14 px label, 44 px input

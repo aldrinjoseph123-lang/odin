@@ -289,99 +289,53 @@ def _rgb(c):
 
 
 class Image:
-    """A raster for Canvas.image: PNG (8/16-bit; grey, RGB, palette, with or
-    without alpha; not interlaced) or JPEG, decoded without any library. JPEG
-    is embedded as it is; PNG pixels are unfiltered and re-deflated, alpha
-    becomes a soft mask. Anything malformed is a ValueError with words to
-    show, never a crash; the size is checked before any pixel is inflated."""
+    """A raster for Canvas.image: PNG (decoded via Pillow; alpha becomes a soft
+    mask) or JPEG (embedded as it is). Anything malformed is a ValueError with
+    words to show, never a crash; dimensions are checked before pixel decode."""
 
     MAX_SIDE = 3000
 
     def __init__(self, data):
         import struct
         import zlib
+        from PIL import Image as PILImage, UnidentifiedImageError
         try:
             self._decode(data)
         except ValueError:
             raise
-        except (struct.error, zlib.error, KeyError, IndexError, TypeError, NameError, MemoryError, OverflowError):
+        except (PILImage.DecompressionBombError, UnidentifiedImageError, OSError,
+                struct.error, zlib.error, KeyError, IndexError, TypeError, MemoryError, OverflowError):
             raise ValueError("That image could not be read; save it again as a PNG or JPEG") from None
         if not (0 < self.w <= self.MAX_SIDE and 0 < self.h <= self.MAX_SIDE):
             raise ValueError(f"An image up to {self.MAX_SIDE} × {self.MAX_SIDE} pixels, please")
 
     def _decode(self, data):
-        import struct
+        import io
         import zlib
+        from PIL import Image as PILImage
         if data[:2] == b"\xff\xd8":
             self._jpeg(data)
             return
         if data[:8] != b"\x89PNG\r\n\x1a\n":
             raise ValueError("Use a PNG or JPEG image")
-        pos, idat, plte, trns = 8, b"", None, None
-        while pos < len(data):
-            n, kind = struct.unpack(">I4s", data[pos:pos + 8])
-            chunk = data[pos + 8:pos + 8 + n]
-            if kind == b"IHDR":
-                w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
-            elif kind == b"PLTE":
-                plte = chunk
-            elif kind == b"tRNS":
-                trns = chunk
-            elif kind == b"IDAT":
-                idat += chunk
-            pos += 12 + n
-        if interlace:
-            raise ValueError("Save the PNG without interlacing")
-        if depth not in (8, 16) and ctype != 3:
-            raise ValueError("Use an 8-bit PNG")
-        if not (0 < w <= self.MAX_SIDE and 0 < h <= self.MAX_SIDE):   # before inflating: a tiny file may claim a huge picture
-            raise ValueError(f"An image up to {self.MAX_SIDE} × {self.MAX_SIDE} pixels, please")
-        channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
-        bpp = channels * (2 if depth == 16 else 1)
-        stride = (w * channels * depth + 7) // 8
-        need = h * (stride + 1)
-        raw, rows, prev = zlib.decompressobj().decompress(idat, need), [], bytearray(stride)   # never more than the picture needs
-        if len(raw) < need:
-            raise ValueError("That PNG is cut short")
-        if ctype == 3 and not plte:
-            raise ValueError("That PNG has no palette")
-        for y in range(h):
-            f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-            for i in range(stride):
-                a = line[i - bpp] if i >= bpp else 0
-                b, c = prev[i], prev[i - bpp] if i >= bpp else 0
-                if f == 1:
-                    line[i] = (line[i] + a) & 255
-                elif f == 2:
-                    line[i] = (line[i] + b) & 255
-                elif f == 3:
-                    line[i] = (line[i] + (a + b) // 2) & 255
-                elif f == 4:
-                    pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
-                    line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-            rows.append(bytes(line))
-            prev = line
-        pix = b"".join(rows)
-        if depth == 16:
-            pix = pix[::2]   # the high byte of each sample
-        if ctype == 3:       # palette → RGB (+ alpha from tRNS)
-            if depth != 8:
-                raise ValueError("Use an 8-bit PNG")
-            rgb = bytearray()
-            alpha = bytearray() if trns else None
-            for i in pix:
-                rgb += plte[i * 3:i * 3 + 3]
-                if alpha is not None:
-                    alpha.append(trns[i] if i < len(trns) else 255)
-            color, a = bytes(rgb), (bytes(alpha) if alpha is not None else None)
-            ncomp = 3
-        elif ctype in (4, 6):
-            n = 2 if ctype == 4 else 4
-            color = b"".join(pix[i:i + n - 1] for i in range(0, len(pix), n))
-            a = pix[n - 1::n]
-            ncomp = n - 1
-        else:
-            color, a, ncomp = pix, None, channels
+        PILImage.MAX_IMAGE_PIXELS = self.MAX_SIDE * self.MAX_SIDE
+        with PILImage.open(io.BytesIO(data), formats=["PNG"]) as im:
+            w, h = im.size
+            if not (0 < w <= self.MAX_SIDE and 0 < h <= self.MAX_SIDE):
+                raise ValueError(f"An image up to {self.MAX_SIDE} × {self.MAX_SIDE} pixels, please")
+            im.load()
+            if im.mode in ("LA", "La"):
+                im = im.convert("LA")
+                color, a, ncomp = im.getchannel("L").tobytes(), im.getchannel("A").tobytes(), 1
+            elif im.mode in ("RGBA", "RGBa", "PA") or (im.mode == "P" and "transparency" in im.info) or "A" in im.getbands():
+                im = im.convert("RGBA")
+                color, a, ncomp = im.convert("RGB").tobytes(), im.getchannel("A").tobytes(), 3
+            elif im.mode in ("L", "1", "I", "I;16", "I;16L", "I;16B", "F"):
+                im = im.convert("L")
+                color, a, ncomp = im.tobytes(), None, 1
+            else:
+                im = im.convert("RGB")
+                color, a, ncomp = im.tobytes(), None, 3
         self.w, self.h, self.filter = w, h, b"/FlateDecode"
         self.cs = b"/DeviceRGB" if ncomp == 3 else b"/DeviceGray"
         self.data = zlib.compress(color)

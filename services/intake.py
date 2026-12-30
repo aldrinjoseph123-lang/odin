@@ -55,7 +55,9 @@ def log_call(db, token, status, result, deal_id=None, project_id=None, detail=No
     """One row per call, then trimmed to the newest LOG_KEEP. Commits."""
     db.execute("INSERT INTO intake_calls (token_name, at, status, result, deal_id, project_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
                (token, _now().isoformat(), status, result, (deal_id or "")[:LIMITS["deal_id"]] or None, project_id, (detail or "")[:300] or None))
-    db.execute("DELETE FROM intake_calls WHERE id <= (SELECT MAX(id) FROM intake_calls) - ?", (LOG_KEEP,))
+    db.execute("DELETE FROM intake_calls WHERE token_name = ? AND id NOT IN "
+               "(SELECT id FROM intake_calls WHERE token_name = ? ORDER BY id DESC LIMIT ?)", (token, token, LOG_KEEP))
+    db.execute("DELETE FROM intake_calls WHERE id <= (SELECT MAX(id) FROM intake_calls) - ?", (LOG_KEEP * 5,))
     db.commit()
 
 
@@ -76,7 +78,14 @@ def _audit_once(db, token, action, status, message):
 
 
 def refuse(db, token, status, message, deal_id=None, result="refused"):
-    """A refused call: logged in intake_calls and (bounded) in the audit trail. Commits."""
+    """A refused call: logged in intake_calls and (bounded) in the audit trail. Commits.
+    At most one rate_limited row per token per minute so a flood does not commit on
+    every 429 or push real calls out of the bounded log."""
+    if result == "rate_limited":
+        since = (_now() - timedelta(minutes=1)).isoformat()
+        if db.execute("SELECT 1 FROM intake_calls WHERE token_name = ? AND result = 'rate_limited' AND at > ? LIMIT 1",
+                      (token, since)).fetchone():
+            return
     log_call(db, token, status, result, deal_id, detail=message)
     _audit_once(db, token, "intake_refused", status, message)
 
@@ -221,11 +230,11 @@ def find(db, deal_id):
     return db.execute("SELECT * FROM projects WHERE intake_deal_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1", (deal_id,)).fetchone()
 
 
-def _discarded(db, deal_id, source):
-    """This source's rollout for the deal, deleted within the undo window (so an undo could still bring it back)."""
+def _discarded(db, deal_id):
+    """Any rollout for the deal deleted within the undo window (so an undo could still bring it back)."""
     cutoff = (datetime.utcnow() - timedelta(minutes=policy("undo_minutes", db))).isoformat()   # as db.restore_deleted
-    return db.execute("SELECT * FROM projects WHERE intake_deal_id = ? AND LOWER(intake_source) = LOWER(?) AND deleted_at >= ? "
-                      "ORDER BY deleted_at DESC LIMIT 1", (deal_id, source, cutoff)).fetchone()
+    return db.execute("SELECT * FROM projects WHERE intake_deal_id = ? AND deleted_at >= ? "
+                      "ORDER BY deleted_at DESC LIMIT 1", (deal_id, cutoff)).fetchone()
 
 
 def shown(p):
@@ -249,7 +258,10 @@ def create(db, c, source):
                 # a deal id is the key only within one source: another CRM's rollout is not this caller's to read
                 raise Refused(409, "That deal id is already taken by another source; send it with the token that created it")
             return old, False, None
-        if (gone := _discarded(db, c["deal_id"], source)) is not None:
+        if (gone := _discarded(db, c["deal_id"])) is not None:
+            if (gone["intake_source"] or "").lower() != source.lower():
+                db.rollback()
+                raise Refused(409, "That deal id is already taken by another source; send it with the token that created it")
             # discarded a moment ago: the re-send is the undo, never a twin beside the row the undo would bring back (sim R3)
             db.execute("UPDATE projects SET deleted_at = NULL WHERE id = ?", (gone["id"],))
             db.execute("UPDATE documents SET deleted_at = NULL WHERE project_id = ? AND deleted_at = ?", (gone["id"], gone["deleted_at"]))
@@ -267,7 +279,7 @@ def create(db, c, source):
              secrets.token_urlsafe(16), secrets.token_urlsafe(16), template_id, now, now, now, 1 if policy("default_customer_approval", db) else 0,
              c["deal_id"], source, json.dumps(c["contacts"]) if c["contacts"] else None)).lastrowid
         copy_template_stages(db, template_id, pid)
-        changes = custom_fields.save(db, pid, c["fields"])
+        changes = custom_fields.save(db, pid, c["fields"], fire_rules=False)
         set_project_manager(db, pid, owner)
         db.commit()
     except Exception:

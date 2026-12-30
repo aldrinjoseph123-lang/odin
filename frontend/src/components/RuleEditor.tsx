@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react"
+import { Link } from "react-router-dom"
 import { Trash2 } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { Notice } from "@/components/Notice"
@@ -62,15 +63,18 @@ export function RuleEditor({ data, start, busy, onSave, onCancel }: {
 }) {
   const o = data.options
   const [r, setR] = useState<RuleDraft>(() => structuredClone(start))
-  const [dry, setDry] = useState<DryRun | null>(null)
+  const [dry, setDry] = useState<{ snap: string; result: DryRun } | null>(null)
   const { busy: trying, note: dryNote, act } = useAction()
   const fieldOf = (id?: number) => o.fields.find((f) => f.id === id)
   const setCond = (i: number, c: RuleCondition) => setR({ ...r, conditions: r.conditions.map((x, j) => j === i ? c : x) })
   const setAct = (i: number, a: RuleAction) => setR({ ...r, actions: r.actions.map((x, j) => j === i ? a : x) })
+  const draftSnap = JSON.stringify(r)
+  const dryStale = !!dry && dry.snap !== draftSnap
 
   function submit(e: FormEvent) { e.preventDefault(); void onSave(r) }
   async function tryIt() {
-    if (!(await act(async () => setDry(await dryRunRule(r))))) setDry(null)
+    const snap = JSON.stringify(r)
+    if (!(await act(async () => setDry({ snap, result: await dryRunRule(r) })))) setDry(null)
   }
 
   const condKinds = (Object.keys(data.conditions) as RuleConditionKind[]).filter((k) => k !== "field" || o.fields.length > 0)
@@ -157,7 +161,7 @@ export function RuleEditor({ data, start, busy, onSave, onCancel }: {
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
       </div>
       {dryNote?.bad && <Notice bad>{dryNote.text}</Notice>}
-      {dry && <DryRunResult d={dry} />}
+      {dry && <DryRunResult d={dry.result} stale={dryStale} />}
     </SubmitForm>
   )
 }
@@ -229,15 +233,16 @@ function ActionFields({ a, i, o, fieldOf, onChange }: { a: RuleAction; i: number
   }
 }
 
-function DryRunResult({ d }: { d: DryRun }) {
+function DryRunResult({ d, stale }: { d: DryRun; stale?: boolean }) {
   return (
     <section aria-label="Dry run" className="grid gap-2 rounded-lg bg-muted/50 p-3 text-[13px]">
-      <PanelTitle n={false} hint={`${plural(d.total, "rollout")} in the last 30 days`} className="mb-0">Dry run</PanelTitle>
+      <PanelTitle n={false} hint={`${plural(d.total, "rollout")} in the last 30 days${stale ? " · outdated, run again" : ""}`} className="mb-0">Dry run</PanelTitle>
+      {stale && <Notice>This rule changed since the dry run above. Run Dry run again to check the latest draft.</Notice>}
       {d.matches.length === 0 ? <EmptyState className="py-4">No rollout would have matched.</EmptyState> : (
         <ul className="grid gap-1">
           {d.matches.map((m) => (
             <li key={m.project_id} className="flex flex-wrap gap-x-2">
-              <a href={`/projects/${m.project_id}`} className="font-medium hover:underline">{m.name}</a>
+              <Link to={`/projects/${m.project_id}`} className="font-medium hover:underline">{m.name}</Link>
               <span className="text-muted-foreground">{m.client} · {plural(m.times, "time")} · latest: {m.last}</span>
             </li>
           ))}

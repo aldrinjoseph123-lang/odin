@@ -26,9 +26,10 @@ class Base(FixBase):
 class PreflightTestCase(Base):
     def setUp(self):
         super().setUp()
-        # a production-ready database: seed password changed, public address set
+        # a production-ready database: seed password changed, public address set, off-server backup configured
         self.sql("UPDATE users SET password_hash = ?", generate_password_hash("a-real-one", method="pbkdf2:sha256"))
         self.sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('policy.public_url', 'https://odin.example.com')")
+        self.sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('policy.dest_share', '1')")
 
     def run_preflight(self, **env):
         merged = {k: v for k, v in {**GOOD_ENV, **env}.items() if v is not None}
@@ -48,6 +49,12 @@ class PreflightTestCase(Base):
         self.assertNotIn("[FAIL]", out)
         self.assertNotIn("[WARN]", out)
         self.assertIn("Ready to serve.", out)
+
+    def test_no_offsite_backup_warns_but_passes(self):
+        self.sql("DELETE FROM settings WHERE key = 'policy.dest_share'")
+        code, out = self.run_preflight()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.line(out, "Off-server backup destination"), "WARN")
 
     def test_secret_key_missing_default_or_short_fails(self):
         for key in (None, "", "dev-secret-change-me", "short"):

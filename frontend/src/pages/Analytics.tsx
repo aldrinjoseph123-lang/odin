@@ -2,7 +2,7 @@ import { useEffect } from "react"
 import { PanelTitle } from "@/components/PanelTitle"
 import { EmptyState } from "@/components/EmptyState"
 import { chip, th, td } from "@/lib/ui"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { analytics, type User } from "@/lib/api"
 import { useLoad } from "@/lib/useLoad"
 import { cn } from "@/lib/utils"
@@ -73,7 +73,7 @@ export default function Analytics(_props: { user: User }) {
                   const sla = d.slas[a.stage], over = !!sla && a.days > sla   // past the stage's own SLA: the one ageing line the admin sets
                   return (
                   <li key={`${a.project_id}-${a.stage}`} className="flex items-center gap-3 py-2">
-                    <a href={`/board?rollout=${a.project_id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{a.project_name}</a>
+                    <Link to={`/board?rollout=${a.project_id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{a.project_name}</Link>
                     <span className="truncate text-[13px] text-muted-foreground">{a.stage}</span>
                     <span className={cn("whitespace-nowrap text-right tabular-nums", over && "font-medium text-warn")}>{Math.round(a.days)} d{over ? " · over SLA" : ""}</span>
                   </li>

@@ -29,7 +29,7 @@ describe("the CSRF token and the session check", () => {
     const tokens: string[] = []
     vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
       if (path === "/api/session") return reply(200, { csrf: "old", user: null })
-      tokens.push((init?.headers as Record<string, string>)["X-CSRF-Token"])
+      tokens.push((init?.headers as Record<string, string> | undefined)?.["X-CSRF-Token"] ?? "")
       return tokens.length === 1 ? reply(400, { error: "CSRF token missing or invalid", csrf: "new" }) : reply(200, { ok: true })
     }))
     await expect(markRead({ all: true })).resolves.toEqual({ ok: true })

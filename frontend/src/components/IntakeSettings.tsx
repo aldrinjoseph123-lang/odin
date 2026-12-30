@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { Link } from "react-router-dom"
 import { Ago } from "@/components/Ago"
 import { EmptyState } from "@/components/EmptyState"
 import { LoadFailed } from "@/components/LoadFailed"
@@ -81,13 +82,14 @@ function Tokens({ d, busy, act }: { d: IntakeSettingsData; busy: boolean; act: A
             <thead><tr>{["Source", "Made", "Last used", "Expires", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
             <tbody>
               {d.tokens.map((t) => {
-                const dead = !!t.revoked_at || t.expires_at < now
+                const expired = Date.parse(/Z$|[+-]\d\d:\d\d$/.test(t.expires_at) ? t.expires_at : `${t.expires_at}Z`) < Date.parse(/Z$|[+-]\d\d:\d\d$/.test(now) ? now : `${now}Z`)
+                const dead = !!t.revoked_at || expired
                 return (
                   <tr key={t.id} className={cn("border-t border-border", dead && "text-muted-foreground")}>
                     <td className={cn(td, "font-medium")}>{t.name}</td>
                     <td className={cn(td, "whitespace-nowrap")}><Ago iso={t.created_at} /> · {t.created_by}</td>
                     <td className={cn(td, "whitespace-nowrap")}>{t.last_used_at ? <Ago iso={t.last_used_at} /> : "never"}</td>
-                    <td className={cn(td, "whitespace-nowrap")}>{t.revoked_at ? "revoked" : t.expires_at < now ? "expired" : fmtDateY(t.expires_at)}</td>
+                    <td className={cn(td, "whitespace-nowrap")}>{t.revoked_at ? "revoked" : expired ? "expired" : fmtDateY(t.expires_at)}</td>
                     <td className={cn(td, "whitespace-nowrap text-right")}>{!t.revoked_at && (<>
                       <Button size="sm" variant="ghost" disabled={busy} aria-label={`Renew ${t.name}`}
                         onClick={() => void act(async () => { await postForm(`/settings/api-tokens/${t.id}/renew`); toast(`Renewed ${t.name} for ${String(days)} days.`) })}>Renew</Button>
@@ -162,7 +164,7 @@ function Calls({ d, reload }: { d: IntakeSettingsData; reload: () => unknown }) 
                 <td className={td}>{c.token_name}</td>
                 <td className={cn(td, "whitespace-nowrap")}><Tag kind={c.result === "created" ? "default" : "plain"}>{c.status} {RESULT[c.result]}</Tag></td>
                 <td className={cn(td, "font-mono text-[12px]")}>{c.deal_id ?? "—"}</td>
-                <td className={cn(td, "text-muted-foreground wrap-anywhere")}>{c.project_id ? <a href={`/projects/${c.project_id}`} className="text-primary-text hover:underline">Rollout {c.project_id}</a> : c.detail ?? ""}</td>
+                <td className={cn(td, "text-muted-foreground wrap-anywhere")}>{c.project_id ? <Link to={`/projects/${c.project_id}`} className="text-primary-text hover:underline">Rollout {c.project_id}</Link> : c.detail ?? ""}</td>
               </tr>
             ))}
           </tbody>

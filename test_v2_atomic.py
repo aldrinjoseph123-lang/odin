@@ -64,7 +64,22 @@ class IntakeUndoTestCase(IntakeBase):
     def test_undo_is_refused_while_a_live_twin_holds_the_deal(self):
         pid = self.post(DEAL, name="crm-a").get_json()["rollout"]["id"]
         self.client.post(f"/projects/{pid}/delete", headers=J)
-        twin = self.post(DEAL, token=self.token("crm-b")).get_json()["rollout"]["id"]   # another source: a rollout of its own
+        # Another source cannot claim the deal while it can still be undone (Wave 3 cross-source 409 guard).
+        r_cross = self.post(DEAL, token=self.token("crm-b"))
+        self.assertEqual(r_cross.status_code, 409)
+        # Even if a live twin exists directly (race/legacy row), undo is refused and the DB index enforces uniqueness.
+        with self.raw_db() as db:
+            cols = [c[1] for c in db.execute("PRAGMA table_info(projects)")]
+            row = dict(zip(cols, db.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()))
+            row.pop("id")
+            row["deleted_at"] = None
+            row["intake_source"] = "crm-b"
+            row["access_token"] = "tok-twin-a"
+            row["customer_token"] = "tok-twin-c"
+            names = ", ".join(row)
+            marks = ", ".join("?" for _ in row)
+            twin = db.execute(f"INSERT INTO projects ({names}) VALUES ({marks})", tuple(row.values())).lastrowid
+            db.commit()
         r = self.client.post(f"/undo/project/{pid}", headers=J)
         self.assertEqual(r.status_code, 400)
         self.assertIn("live rollout for deal", r.get_json()["error"])

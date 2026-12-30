@@ -18,11 +18,17 @@ from db import init_db
 
 # Fail fast rather than serving traffic with a publicly-known signing key:
 # anyone who knows it can forge a session cookie and log in as any user.
+import os
 if app.config.get("USING_DEV_SECRET"):
     raise RuntimeError(
         "SECRET_KEY is unset, so the app fell back to its development signing key. "
         "Generate one with:  python3 -c 'import secrets; print(secrets.token_hex(32))'  "
         "and set it in the environment (see DEPLOY.md) before starting gunicorn."
+    )
+if len(os.environ.get("SECRET_KEY", "")) < 32:
+    raise RuntimeError(
+        "SECRET_KEY is too short (must be at least 32 characters). "
+        "Generate one with:  python3 -c 'import secrets; print(secrets.token_hex(32))'"
     )
 
 init_db()

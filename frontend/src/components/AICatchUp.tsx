@@ -18,9 +18,15 @@ export function AICatchUp({ projectId }: { projectId: number }) {
   const [open, setOpen] = useState(false)
   if (!s || (!s.available && !s.suggestion)) return null
   const sug = s.suggestion
+  const lastJob = s.job && !working && s.job.created_at > (sug?.created_at ?? "") ? s.job : null
   async function ask() {
     setBusy(true); setOpen(true); setError(null)
     try { await requestProjectAI(projectId, "catch_up"); await load() } catch (e) { setError(e instanceof ApiError ? e.message : "Could not ask") } finally { setBusy(false) }
+  }
+  async function cancel() {
+    if (!s?.job || busy) return
+    setBusy(true); setError(null)
+    try { await cancelAIJob(projectId, s.job.id); await load() } catch (e) { setError(e instanceof ApiError ? e.message : "That did not work") } finally { setBusy(false) }
   }
   const list = (title: string, items: string[]) => items.length > 0 && (
     <section><h3 className="text-[12px] font-semibold text-nav-fg">{title}</h3><ul className="mt-1 list-disc pl-5">{items.map((x) => <li key={x}>{x}</li>)}</ul></section>
@@ -32,9 +38,11 @@ export function AICatchUp({ projectId }: { projectId: number }) {
           hint={<span aria-live="polite">{working ? "Reading the rollout…" : sug ? <>AI brief, <Ago iso={sug.created_at} /></> : "a one-page brief on this rollout, for whoever takes it over or joins"}</span>}>Catch me up</PanelTitle>
         {sug && !working && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</Button>}
         {s.available && !working && <Button size="sm" variant="outline" loading={busy} onClick={() => void ask()}>{sug ? "Brief me again" : "Brief me"}</Button>}
-        {working && s.job && <Button size="sm" variant="ghost" onClick={() => void cancelAIJob(projectId, s.job!.id).then(load).catch((e: unknown) => setError(e instanceof ApiError ? e.message : "That did not work"))}>Cancel</Button>}
+        {working && s.job && <Button size="sm" variant="ghost" loading={busy} disabled={busy} onClick={() => void cancel()}>Cancel</Button>}
       </div>
       {working && s.job && <AIProgress job={s.job} poll={poll} />}
+      {lastJob?.status === "failed" && <Notice bad className="mt-2">The last brief did not finish: {lastJob.error}</Notice>}
+      {lastJob?.result?.skipped && <Notice className="mt-2">{lastJob.result.skipped}</Notice>}
       {error && <Notice bad className="mt-2">{error}</Notice>}
       {sug && open && !working && (
         <div className="mt-3 grid grid-cols-1 gap-3 text-[13px] leading-relaxed lg:grid-cols-2 [&>*]:min-w-0">

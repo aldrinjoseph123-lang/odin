@@ -6,7 +6,7 @@ manager edits it before sending, and the send records the draft it came
 from. Fallback: the template sentence signoff.draft() has always offered."""
 from services.ai import AIFeature, register
 from services.ai.features.weekly_words import _fmt
-from services.ai.graders import facts_kept, max_words, mentions_any, never_says
+from services.ai.graders import facts_kept, max_words, mentions_any, never_says, no_health_colours, reject_health_colours
 
 SCHEMA = {"type": "object", "required": ["summary"], "properties": {"summary": {"type": "string", "maxLength": 1600}}}
 
@@ -72,11 +72,11 @@ def fixture():
 FEATURE = register(AIFeature(
     key="signoff_summary", label="Sign-off summary",
     description="Drafts the summary paragraph of the sign-off document from the scope, dates and deliverables; the project manager edits it before sending.",
-    prompt="signoff_summary.v4.txt", schema=SCHEMA, gather=gather, fixture=fixture,
+    prompt="signoff_summary.v4.txt", schema=SCHEMA, gather=gather, fixture=fixture, refine=reject_health_colours,
     graders=(facts_kept("Northwind", "legacy", "separate purchase order"),
              mentions_any("3 of 5", "of 5 agreed items, 3", "three of the five", "three of five", "3 of the 5", what="the scope counts (3 of 5)"),
              mentions_any("4 days after", what="the timing as given (4 days after the target)"),
              never_says("all agreed items were delivered", "all items were delivered", "as scheduled", "on schedule", "on time", "ahead of schedule", "within the target", "before the target"),
-             max_words("summary", 160)),
+             max_words("summary", 160), no_health_colours()),
     runs="on_demand", max_tokens=450, temperature=0.2, project_role="manage_project",
 ))

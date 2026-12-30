@@ -111,12 +111,17 @@ record goes live:
    email link there — Access must not stand in front of it) and for
    `/guest/*` while the old anonymous links are still in use;
    enable *Protect with Access* on the tunnel so nothing skips the check.
-4. **WAF + rate limits.** Managed ruleset on. Rate-limit `/login` (5/min per
-   IP) and POSTs to `/guest/*` (10/min per IP). Bot Fight Mode on. Consider
-   Turnstile on the guest forms.
-5. **Health.** Point a Cloudflare health monitor (or any uptime check) at
+4. **HTTPS only.** SSL/TLS → Edge Certificates → **Always Use HTTPS: on**.
+   Cloudflare answers on `http://` too; with this off the sign-in page was
+   served in the clear (found 9 Nov 2026). `deploy/nginx.cloudflare.conf`
+   redirects such requests as well, so either one alone is enough. Check from
+   outside: `curl -sI http://<host>/login` answers `301` to `https://`.
+5. **WAF + rate limits.** Managed ruleset on. Rate-limit `/login` (5/min per
+   IP) and POSTs to `/guest/*` (10/min per IP). Bot Fight Mode on. No CAPTCHA
+   in Odin itself (the owner's call, 14 Nov 2026, `docs/DECISIONS.md`).
+6. **Health.** Point a Cloudflare health monitor (or any uptime check) at
    `/healthz`. Docker's own `HEALTHCHECK` uses the same endpoint.
-6. **Evidence.** Access logs are your sign-in evidence — keep them via Logpush
+7. **Evidence.** Access logs are your sign-in evidence — keep them via Logpush
    or the 18-month API window. Odin's own audit trail is append-only and
    exportable from Settings → Audit Logs → Export CSV.
 

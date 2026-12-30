@@ -14,13 +14,13 @@
  "stats": {
   "aging": [
    {
-    "days": 48.000017147291665,
+    "days": 46.00003335158565,
     "project_id": 9,
     "project_name": "Vulnerability mgmt - Vandelay Industries",
     "stage": "PO Received"
    },
    {
-    "days": 25.00001714729167,
+    "days": 25.000033351585646,
     "project_id": 17,
     "project_name": "SIEM onboarding - Vandelay Industries",
     "stage": "Scoping"
@@ -31,30 +31,30 @@
   "lead_median": null,
   "measured_projects": 11,
   "slowest": {
-   "avg_days": 7.185262594212963,
+   "avg_days": 6.708333509368056,
    "in_stage_now": 1,
-   "max_days": 17.0,
-   "median_days": 4.884640860532407,
-   "oldest_now": 48.000017147291665,
+   "max_days": 16.079175732037037,
+   "median_days": 4.731245467314815,
+   "oldest_now": 46.00003335158565,
    "stage": "PO Received",
    "visits": 10
   },
   "stages": [
    {
-    "avg_days": 7.185262594212963,
+    "avg_days": 6.708333509368056,
     "in_stage_now": 1,
-    "max_days": 17.0,
-    "median_days": 4.884640860532407,
-    "oldest_now": 48.000017147291665,
+    "max_days": 16.079175732037037,
+    "median_days": 4.731245467314815,
+    "oldest_now": 46.00003335158565,
     "stage": "PO Received",
     "visits": 10
    },
    {
-    "avg_days": 4.143423118200231,
+    "avg_days": 4.5369782535387735,
     "in_stage_now": 2,
-    "max_days": 6.75,
-    "median_days": 4.282025806134259,
-    "oldest_now": 25.00001714729167,
+    "max_days": 8.75,
+    "median_days": 4.4375,
+    "oldest_now": 25.000033351585646,
     "stage": "Scoping",
     "visits": 8
    }

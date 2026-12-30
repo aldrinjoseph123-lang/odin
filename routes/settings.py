@@ -3,14 +3,16 @@ RBAC matrix, lifecycle stages, document categories, contacts/partners
 management, per-type alert config, and the contact/partner undo restores.
 Registration side effects only.
 """
+from datetime import datetime, timedelta
 import io
 import sqlite3
 
-from flask import Response, abort, flash, redirect, request, session, url_for
+from flask import Response, abort, flash, jsonify, redirect, request, session, url_for
 
 from constants import ALERT_TYPE_TITLES, CONTACT_LISTS, PERMISSIONS, ROLES
-from core import app, as_id, offer_undo, permission_required, undo_note
+from core import app, as_id, json_body, offer_undo, permission_required, undo_note
 from db import get_db, restore_deleted, soft_delete
+from policies import policy
 from services import stages as stage_ops
 from security import safe_csv_writer, valid_email
 from services.audit import audit_log
@@ -43,8 +45,14 @@ def undo_contact(list_key, item_id):
 @permission_required("manage_contacts")
 def undo_partner(partner_id):
     db = get_db()
+    cutoff = (datetime.utcnow() - timedelta(minutes=policy("undo_minutes", db))).isoformat()
     stamp = db.execute("SELECT deleted_at FROM partners WHERE id = ?", (partner_id,)).fetchone()
-    if not stamp or not restore_deleted("partners", partner_id):
+    if not stamp or not stamp[0] or stamp[0] < cutoff:
+        flash("Too late to undo — the undo window has passed", "error")
+        return redirect(url_for("settings_contacts"))
+    done = db.execute("UPDATE partners SET deleted_at = NULL WHERE id = ? AND deleted_at = ? AND deleted_at >= ?", (partner_id, stamp[0], cutoff)).rowcount
+    if not done:
+        db.rollback()
         flash("Too late to undo — the undo window has passed", "error")
         return redirect(url_for("settings_contacts"))
     # only the managers that went with the partner (B4): one removed on its own stays removed
@@ -89,7 +97,7 @@ def _audit_filter():
         params.append(date_from)
     if date_to:
         where += " AND timestamp <= ?"
-        params.append(date_to + "T23:59:59")
+        params.append(date_to + "T23:59:59.999999")
     filters = {"user": username, "action": action, "project_id": project_id, "from": date_from, "to": date_to}
     return where, params, filters
 
@@ -97,15 +105,29 @@ def _audit_filter():
 @app.route("/audit-logs/export.csv")
 @permission_required("manage_settings")
 def audit_logs_export():
+    from flask import stream_with_context
     where, params, _ = _audit_filter()
-    rows = get_db().execute(f"SELECT * FROM audit_logs{where} ORDER BY timestamp DESC", params).fetchall()
-    out = io.StringIO()
-    writer = safe_csv_writer(out)
-    writer.writerow(["timestamp", "username", "action", "resource_type", "resource_id", "resource_name", "details", "ip_address"])
-    for r in rows:
-        writer.writerow([r["timestamp"], r["username"], r["action"], r["resource_type"], r["resource_id"], r["resource_name"], r["details"], r["ip_address"]])
-    audit_log("export_audit_log", details=f"{len(rows)} rows")
-    return Response(out.getvalue(), mimetype="text/csv",
+    snap = get_db().execute(f"SELECT COUNT(*), COALESCE(MAX(id), 0) FROM audit_logs{where}", params).fetchone()
+    count, max_id = snap[0], snap[1]
+    audit_log("export_audit_log", details=f"{count} rows")
+    stream_where = f"{where} AND id <= ?"
+    stream_params = [*params, max_id]
+
+    def generate():
+        buf = io.StringIO()
+        writer = safe_csv_writer(buf)
+        writer.writerow(["timestamp", "username", "action", "resource_type", "resource_id", "resource_name", "details", "ip_address"])
+        yield buf.getvalue()
+        buf.seek(0)
+        buf.truncate(0)
+        cursor = get_db().execute(f"SELECT timestamp, username, action, resource_type, resource_id, resource_name, details, ip_address FROM audit_logs{stream_where} ORDER BY timestamp DESC", stream_params)
+        for r in cursor:
+            writer.writerow([r["timestamp"], r["username"], r["action"], r["resource_type"], r["resource_id"], r["resource_name"], r["details"], r["ip_address"]])
+            yield buf.getvalue()
+            buf.seek(0)
+            buf.truncate(0)
+
+    return Response(stream_with_context(generate()), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=odin-audit-log.csv"})
 
 
@@ -188,6 +210,9 @@ def settings_policies(area):
                 db.commit()
                 if n:
                     audit_log("end_sessions_for_two_step", "settings", None, area, f"{n} account(s) must set up two-step sign-in")
+                me = db.execute("SELECT role, kind, totp_enabled_at FROM users WHERE id = ?", (session["user_id"],)).fetchone()
+                if me and me["kind"] == "internal" and not me["totp_enabled_at"] and (rule == "everyone" or me["role"] == "Admin"):
+                    session["must_enroll_mfa"] = True
         if area == "ai" and any(c.split("=")[0] in ("ai_enabled", "ai_base_url", "ai_model") for c in changed):
             from services.ai import STATUS_SETTING, status
             from services.ai.health import queue
@@ -407,8 +432,11 @@ def settings_stage_sla_from_measured(template_id):
         "SELECT * FROM projects WHERE deleted_at IS NULL AND stage_template_id = ?", (template_id,)
     ).fetchall()
     notes_by_project = {}
-    for note in db.execute("SELECT project_id, stage, created_at FROM status_notes ORDER BY created_at"):
-        notes_by_project.setdefault(note["project_id"], []).append(note)
+    if projects:
+        ids = [p["id"] for p in projects]
+        marks = ",".join("?" * len(ids))
+        for note in db.execute(f"SELECT project_id, stage, created_at FROM status_notes WHERE project_id IN ({marks}) ORDER BY created_at", ids):
+            notes_by_project.setdefault(note["project_id"], []).append(note)
     stage_names = [row["name"] for row in stage_ops.list_stages("template", template_id)]
     if not stage_names:
         return _template_change("set_template_slas_from_measured", "Template has no stages")
@@ -466,8 +494,13 @@ def settings_category_delete(cat_id):
     in_use = db.execute(
         "SELECT COUNT(*) AS c FROM documents WHERE category = ?", (category["name"],)
     ).fetchone()["c"]
+    in_asks = db.execute(
+        "SELECT COUNT(*) AS c FROM tasks WHERE ask_category = ?", (category["name"],)
+    ).fetchone()["c"]
     if in_use:
         flash(f"Cannot delete '{category['name']}' — {in_use} document(s) use it", "error")
+    elif in_asks:
+        flash(f"Cannot delete '{category['name']}' — {in_asks} upload ask(s) use it", "error")
     else:
         db.execute("DELETE FROM doc_categories WHERE id = ?", (cat_id,))
         db.commit()
@@ -696,7 +729,7 @@ def settings_partner_add():
 @permission_required("manage_contacts")
 def settings_partner_delete(partner_id):
     db = get_db()
-    if not soft_delete("partners", partner_id):
+    if not soft_delete("partners", partner_id, commit=False):
         abort(404)
     db.execute("UPDATE partner_account_managers SET deleted_at = (SELECT deleted_at FROM partners WHERE id = ?) WHERE partner_id = ? AND deleted_at IS NULL",
                (partner_id, partner_id))
@@ -779,3 +812,30 @@ def settings_alerts():
     audit_log("update_alert_settings")
     flash("Alert settings updated")
     return redirect(url_for("settings"))
+
+
+@app.route("/api/settings/outbox")
+@permission_required("manage_settings")
+def api_settings_outbox():
+    """R4: queue counts and latest given-up delivery failures (no bodies or secrets)."""
+    from services import outbox
+    return jsonify(outbox.summary())
+
+
+@app.route("/api/settings/outbox/retry", methods=["POST"])
+@permission_required("manage_settings")
+def api_settings_outbox_retry():
+    """R4: requeue one or all given-up outbox rows."""
+    from services import outbox
+    body = json_body()
+    raw_id = body.get("id")
+    row_id = None
+    if raw_id is not None:
+        row_id = as_id(raw_id)
+        if not row_id:
+            return jsonify(error="Unknown message"), 400
+    n = outbox.retry(get_db(), row_id=row_id)
+    if row_id is not None and not n:
+        return jsonify(error="That message is not waiting to be retried"), 404
+    audit_log("retry_outbox", "outbox", row_id, None, f"requeued {n} message(s)")
+    return jsonify(ok=True, retried=n)

@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button"
 import { DatePicker } from "@/components/DatePicker"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ApiError, calendar, moveTaskDue, type CalendarData, type FlowState } from "@/lib/api"
+import { useLoad } from "@/lib/useLoad"
+import { useMedia } from "@/lib/useMeasure"
 import { usePref } from "@/lib/usePref"
 import { addDays } from "@/lib/plan"
 import { toast } from "@/lib/toast"
@@ -89,7 +91,7 @@ function Chip({ it, full, href, still, onMove, scope = "" }: { it: Item; full?: 
       <button type="button" ref={setNodeRef} {...listeners} data-task={it.task?.id} onClick={() => { if (Date.now() - lastDrop > 1000) navigate(href(it.id)) }} className={className} title={title}
         style={transform ? { transform: `translate(${transform.x}px, ${transform.y}px)`, position: "relative", zIndex: 30 } : undefined}>{body}</button>
       {onMove && <button type="button" onClick={() => onMove(it)} aria-label={`Move ${it.text} to another day`} title="Move to another day"
-        className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 group-hover/chip:opacity-100">
+        className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 group-hover/chip:opacity-100 [@media(hover:none)]:opacity-100">
         <CalendarClock className="h-3 w-3" aria-hidden /></button>}
     </div>
   )
@@ -98,33 +100,30 @@ function Chip({ it, full, href, still, onMove, scope = "" }: { it: Item; full?: 
 // a day a task can be dropped on
 function Day({ day, className, children }: { day: string; className?: string; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: day })
-  return <div ref={setNodeRef} data-drop-day={day} className={cn(className, isOver && "bg-accent/50 ring-2 ring-inset ring-primary/40")}>{children}</div>
+  return <div ref={setNodeRef} data-drop-day={day} className={cn(className, isOver && "bg-accent/50 ring-2 ring-inset ring-primary-text")}>{children}</div>
 }
 
 // `stamp` changes with every Flow reload (a move below, the poll): the month refetches (P2-35)
 export function Calendar({ wide, stamp, only = null }: { wide: boolean; stamp?: number; only?: Set<number> | null }) {
   const [params, setParams] = useSearchParams()
+  const lg = useMedia("(min-width: 1024px)")
   const today0 = workspaceToday()
   // the mode is in the URL; a link without one gets the person's last choice (advice B1)
   const [prefMode, setPrefMode] = usePref<Mode>("calendar.mode", "month")
   const cal = params.get("cal") ?? prefMode
   const mode: Mode = cal === "week" ? "week" : cal === "agenda" ? "agenda" : "month"
+  const effectiveMode: Mode = wide ? mode : "agenda"
   const week = isDay(params.get("week")) ? mondayOf(params.get("week")!) : mondayOf(today0)
-  const month = mode === "week" ? week.slice(0, 7) : isMonth(params.get("month")) ? params.get("month")! : today0.slice(0, 7)
+  const month = effectiveMode === "week" ? week.slice(0, 7) : isMonth(params.get("month")) ? params.get("month")! : today0.slice(0, 7)
   const set = (patch: Record<string, string | null>) => setParams((p) => { const n = new URLSearchParams(p); for (const [k, v] of Object.entries(patch)) { if (v == null) n.delete(k); else n.set(k, v) } return n }, { replace: true })
   const setMonth = (m: string) => set({ month: m, day: null })
   const openDay = isDay(params.get("day")) ? params.get("day") : null
   const setOpenDay = (day: string | null) => set({ day })
   const href = (id: number) => { const n = new URLSearchParams(params); n.set("rollout", String(id)); return `/board?${n}` }
-  const [d, setD] = useState<CalendarData | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [show, setShow] = useState<Show>({ tasks: true, targets: true, history: true, spans: true, milestones: true })
+  const [show, setShow] = usePref<Show>("calendar.show", { tasks: true, targets: true, history: true, spans: true, milestones: true })
   const [tick, setTick] = useState(0)   // a moved task reloads the month
-  useEffect(() => {
-    let live = true   // paging months quickly: only the month on screen lands
-    calendar(month).then((x) => { if (live) { setD(x); setError(null) } }).catch((e) => { if (live) setError(e instanceof ApiError ? e.message : "Could not load the calendar") })
-    return () => { live = false }
-  }, [month, tick, stamp])
+  const { data: d, error: loadError } = useLoad(`calendar:${month}:${tick}:${stamp ?? 0}`, () => calendar(month), { keep: true })
+  const error = loadError?.message ?? null
   const weeks = monthGrid(month)
   const byDay = useMemo(() => (d ? items(d, show, only) : new Map<string, Item[]>()), [d, show, only])
   const spans = useMemo(() => (d ? d.spans.filter((s) => !only || only.has(s.id)) : []), [d, only])
@@ -133,11 +132,11 @@ export function Calendar({ wide, stamp, only = null }: { wide: boolean; stamp?: 
   const agendaList = useRef<HTMLUListElement>(null)
   const scrolledFor = useRef("")
   useEffect(() => {
-    if (!d || scrolledFor.current === `${d.month}|${mode}|${wide}`) return
-    scrolledFor.current = `${d.month}|${mode}|${wide}`
+    if (!d || scrolledFor.current === `${d.month}|${effectiveMode}|${wide}`) return
+    scrolledFor.current = `${d.month}|${effectiveMode}|${wide}`
     const first = [...(agendaList.current?.querySelectorAll<HTMLElement>("[data-day]") ?? [])].find((el) => el.dataset.day! >= d.today)
     first?.scrollIntoView?.({ block: "start" })
-  }, [d, mode, wide])
+  }, [d, effectiveMode, wide])
   // pointer only: dnd-kit's keyboard sensor took Enter for a silent drag (P2-43); Move is the keyboard way
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const [moving, setMoving] = useState<{ it: Item; to: string; busy?: boolean; err?: string } | null>(null)
@@ -173,7 +172,7 @@ export function Calendar({ wide, stamp, only = null }: { wide: boolean; stamp?: 
   }
   const ask = (it: Item) => setMoving({ it, to: it.day })
   const moveDialog = (
-    <Dialog open={moving != null} onOpenChange={(o) => { if (!o) setMoving(null) }}>
+    <Dialog open={moving != null} onOpenChange={(o) => { if (!o && !moving?.busy) setMoving(null) }}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Move {moving?.it.text}</DialogTitle>
@@ -190,21 +189,21 @@ export function Calendar({ wide, stamp, only = null }: { wide: boolean; stamp?: 
     </Dialog>
   )
 
-  const step = (n: number) => mode === "week" ? set({ week: addDays(week, 7 * n), day: null }) : setMonth(addMonths(month, n))
-  const title = mode === "week" ? `${shortDay(week)} – ${shortDay(addDays(week, 6))} ${addDays(week, 6).slice(0, 4)}` : monthTitle(month)
+  const step = (n: number) => effectiveMode === "week" ? set({ week: addDays(week, 7 * n), day: null }) : setMonth(addMonths(month, n))
+  const title = effectiveMode === "week" ? `${shortDay(week)} – ${shortDay(addDays(week, 6))} ${addDays(week, 6).slice(0, 4)}` : monthTitle(month)
   const layers: { key: keyof Show; label: string; icon: typeof Target }[] = [{ key: "spans", label: "Rollouts", icon: GanttChart }, { key: "targets", label: "Targets", icon: Target }, { key: "tasks", label: "Tasks", icon: CheckSquare }, { key: "milestones", label: "Milestones", icon: Diamond }, { key: "history", label: "Moves & approvals", icon: ArrowRight }]
   const header = (
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-3">
-      <button type="button" onClick={() => mode === "week" ? set({ week: mondayOf(today), day: null }) : setMonth(today.slice(0, 7))} className={pill}>Today</button>
+      <button type="button" onClick={() => effectiveMode === "week" ? set({ week: mondayOf(today), day: null }) : setMonth(today.slice(0, 7))} className={pill}>Today</button>
       {/* leaving the week lands on its month, not the one the URL had before (P3-34) */}
       {wide && <Segmented label="Calendar view" value={mode} onChange={(m) => { setPrefMode(m); set({ cal: m === "month" ? null : m, week: m === "week" ? (month === today.slice(0, 7) ? mondayOf(today) : `${month}-01`) : null, month: m === "week" ? null : month, day: null }) }}
         options={[{ value: "month", label: "Month" }, { value: "week", label: "Week" }, { value: "agenda", label: "Agenda" }]} />}
       <div className="flex items-center gap-1">
-        <button type="button" onClick={() => step(-1)} className={cn(pill, "w-7 px-0")} aria-label={mode === "week" ? "Previous week" : "Previous month"}><ChevronLeft className="h-3.5 w-3.5" /></button>
-        <button type="button" onClick={() => step(1)} className={cn(pill, "w-7 px-0")} aria-label={mode === "week" ? "Next week" : "Next month"}><ChevronRight className="h-3.5 w-3.5" /></button>
+        <button type="button" onClick={() => step(-1)} className={cn(pill, "w-7 px-0")} aria-label={effectiveMode === "week" ? "Previous week" : "Previous month"}><ChevronLeft className="h-3.5 w-3.5" /></button>
+        <button type="button" onClick={() => step(1)} className={cn(pill, "w-7 px-0")} aria-label={effectiveMode === "week" ? "Next week" : "Next month"}><ChevronRight className="h-3.5 w-3.5" /></button>
       </div>
       <h2 className="text-[14px] font-semibold tracking-tight">{title}</h2>
-      {!wide && (
+      {(!wide || !lg) && (
         <div className="ml-auto flex flex-wrap gap-2" role="group" aria-label="Show">
           {layers.map((t) => <button key={t.key} type="button" aria-pressed={show[t.key]} onClick={() => setShow({ ...show, [t.key]: !show[t.key] })} className={cn(pill, show[t.key] && "border-foreground")}>{t.label}</button>)}
         </div>
@@ -233,8 +232,8 @@ export function Calendar({ wide, stamp, only = null }: { wide: boolean; stamp?: 
   // the rail: the month at a glance, what is next, the layers
   const upNext = [...byDay.entries()].filter(([day]) => day >= today && day <= addDays(today, 7)).sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([, list]) => list.filter((it) => !it.done && it.kind !== "move")).slice(0, 6)
-  const rail = (
-    <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border px-3 py-3 lg:flex" aria-label="Calendar tools">
+  const rail = lg ? (
+    <aside className="flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border px-3 py-3" aria-label="Calendar tools">
       <MiniMonth mode="single" hideNavigation month={new Date(`${month}-01T00:00:00`)} selected={openDay ? new Date(`${openDay}T00:00:00`) : undefined}
         onSelect={(x) => { if (!x) return; const iso = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; set(mode === "week" ? { week: mondayOf(iso), day: iso } : { month: iso.slice(0, 7), day: iso }) }}
         className="rounded-lg bg-transparent p-0" />
@@ -255,7 +254,7 @@ export function Calendar({ wide, stamp, only = null }: { wide: boolean; stamp?: 
         </div>
       </section>
     </aside>
-  )
+  ) : null
 
   // kind, stage and state in words as well as in the fill (P2-44)
   const bars = (days: string[], lanes: ReturnType<typeof laneSpans>, top: number) => lanes.segments.map((s) => (

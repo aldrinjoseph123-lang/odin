@@ -80,7 +80,7 @@ export function PlanPanel({ projectId, onSaved, refresh = 0 }: { projectId: numb
     { label: "Forecast finish", value: f.forecast ? fmtDate(f.forecast) : "—", sub: f.vs_target_days == null ? "no target date" : f.vs_target_days > 0 ? `${f.vs_target_days} d after target` : `${-f.vs_target_days} d before target`, tone: forecastTone(f.vs_target_days, f.target, d.today) },
     { label: "Target", value: f.target ? fmtDate(f.target) : "—", sub: f.days_to_target == null ? "" : f.days_to_target < 0 ? `${-f.days_to_target} d ago` : `${f.days_to_target} d to go` },
     ...(baseline ? [{ label: "Against baseline", value: f.vs_baseline_days == null ? "—" : slipText(f.vs_baseline_days), sub: d.baseline_at ? `baseline of ${fmtDate(d.baseline_at)}` : "no baseline yet", tone: f.vs_baseline_days && f.vs_baseline_days > 0 ? "warn" as const : undefined }] : []),
-    { label: "Complete", value: `${d.pct_complete}%`, sub: `confidence ${d.health.confidence}` },
+    { label: "Complete", value: `${d.pct_complete}%`, sub: d.health.confidence ? `confidence ${d.health.confidence}` : undefined },
   ]
   return (
     <div>
@@ -171,14 +171,22 @@ export function PlanPanel({ projectId, onSaved, refresh = 0 }: { projectId: numb
         </div>
       )}
 
-      <Dialog open={rebase !== null} onOpenChange={(o) => { if (!o) setRebase(null) }}>
+      <Dialog open={rebase !== null} onOpenChange={(o) => { if (!o && !busy) { setRebase(null); setNotice((n) => (n?.bad ? null : n)) } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Re-baseline the plan</DialogTitle><DialogDescription>The current plan becomes what the rollout is measured against from now on. The old baseline stays in the log.</DialogDescription></DialogHeader>
-          <Field label="Why"><Input autoFocus value={rebase ?? ""} onChange={(e) => setRebase(e.target.value)} maxLength={300} placeholder="Scope change agreed with the customer on 3 Oct" /></Field>
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setRebase(null)}>Cancel</Button>
-            <Button size="sm" loading={busy} disabled={!rebase?.trim()} onClick={() => { const why = rebase!.trim(); void run(async () => { await rebaseline(projectId, why); setRebase(null); return "The current plan is the new baseline." }) }}>Re-baseline</Button>
-          </div>
+          <form className="grid grid-cols-1 gap-3" onSubmit={(e) => {
+            e.preventDefault()
+            const why = rebase?.trim()
+            if (!why || busy) return
+            void run(async () => { await rebaseline(projectId, why); setRebase(null); return "The current plan is the new baseline." })
+          }}>
+            <Field label="Why"><Input autoFocus value={rebase ?? ""} onChange={(e) => setRebase(e.target.value)} maxLength={300} placeholder="Scope change agreed with the customer on 3 Oct" /></Field>
+            {notice?.bad && <Notice bad>{notice.text}</Notice>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setRebase(null)}>Cancel</Button>
+              <Button type="submit" size="sm" loading={busy} disabled={!rebase?.trim()}>Re-baseline</Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

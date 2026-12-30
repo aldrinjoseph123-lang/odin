@@ -14,7 +14,7 @@ describe("RepeatPicker", () => {
   })
 
   it("asks how often first, and until when only once it repeats", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     const { rerender } = render(<RepeatPicker value={{}} due="2026-10-20" onChange={onChange} />)
     expect(screen.queryByRole("combobox", { name: "Repeat until" })).toBeNull()

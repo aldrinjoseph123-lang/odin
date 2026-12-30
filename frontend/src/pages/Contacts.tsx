@@ -24,10 +24,10 @@ import { useLoad } from "@/lib/useLoad"
 // to the projects that name it (they keep names as text).
 type TabKey = "account-managers" | "partners" | "vendors" | "products" | "outsourcers"
 const TABS: { key: TabKey; label: string; noun: string; help: string; example: string }[] = [
-  { key: "account-managers", label: "Account managers", noun: "account manager", help: "Your own colleagues who look after the customer. Picked on the project form; their email goes on the rollout.", example: "A colleague's name and work email" },
+  { key: "account-managers", label: "Account managers", noun: "account manager", help: "Your own colleagues who look after the customer. Picked on the rollout form; their email goes on the rollout.", example: "A colleague's name and work email" },
   { key: "partners", label: "Partners", noun: "partner", help: "Resellers or channel companies that bring a deal. Each partner has its own account managers, picked after the partner.", example: "A reseller, with the person you deal with there" },
   { key: "vendors", label: "Vendors", noun: "vendor", help: "The makers of what you deliver. Their products are listed on the Products tab.", example: "Fortinet, Microsoft" },
-  { key: "products", label: "Products", noun: "product", help: "What you install or deliver. Link a product to its vendor and the project form offers it only with that vendor; products with no vendor show for every vendor.", example: "FortiGate under Fortinet" },
+  { key: "products", label: "Products", noun: "product", help: "What you install or deliver. Link a product to its vendor and the rollout form offers it only with that vendor; products with no vendor show for every vendor.", example: "FortiGate under Fortinet" },
   { key: "outsourcers", label: "Outsourcers", noun: "outsourcer", help: "Outside firms that do the work when a rollout's delivery is outsourced. Their email goes on the rollout.", example: "A subcontractor's company name and email" },
 ]
 
@@ -74,7 +74,7 @@ function RowMenu({ name, onEdit, onDelete, busy }: { name: string; onEdit: () =>
 }
 
 function deleteText(name: string, used: ProjectRef[], extra = "") {
-  const where = used.length ? ` ${used.length} rollout${used.length === 1 ? "" : "s"} name it; they keep the name, but it leaves the project form's list.` : ""
+  const where = used.length ? ` ${used.length} rollout${used.length === 1 ? "" : "s"} name it; they keep the name, but it leaves the rollout form's list.` : ""
   return `Delete ${name}?${where}${extra}`
 }
 
@@ -84,9 +84,15 @@ function EditDialog({ editing, vendors, busy, send, onClose }: { editing: Editin
   const [vendor, setVendor] = useState("")
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => { if (editing) { setName(editing.name); setEmail(editing.email ?? ""); setVendor(editing.vendor ? String(editing.vendor) : ""); setProblem(null) } }, [editing])
+  const dirty = !!editing && (
+    !editing.name ||
+    name.trim() !== editing.name ||
+    (editing.withEmail && email.trim() !== (editing.email ?? "")) ||
+    (editing.withVendor && vendor !== (editing.vendor ? String(editing.vendor) : ""))
+  )
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!editing || !name.trim()) return
+    if (!editing || !name.trim() || !dirty || busy) return
     const fields: Record<string, string> = { name: name.trim() }
     if (editing.withEmail) fields.email = email.trim()
     if (editing.withVendor) fields.vendor_id = vendor
@@ -94,7 +100,7 @@ function EditDialog({ editing, vendors, busy, send, onClose }: { editing: Editin
     void send(editing.path, fields, undefined, setProblem).then((ok) => { if (ok) onClose() })
   }
   return (
-    <Dialog open={!!editing} onOpenChange={(o) => { if (!o) onClose() }}>
+    <Dialog open={!!editing} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{editing?.title}</DialogTitle>
@@ -110,7 +116,7 @@ function EditDialog({ editing, vendors, busy, send, onClose }: { editing: Editin
             </Field>
           )}
           {editing?.withVendor && (
-            <Field label="Vendor" hint="The project form offers this product only with this vendor.">
+            <Field label="Vendor" hint="The rollout form offers this product only with this vendor.">
               <select value={vendor} onChange={(e) => setVendor(e.target.value)} className={fieldAuto}>
                 <option value="">Any vendor</option>
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -119,8 +125,8 @@ function EditDialog({ editing, vendors, busy, send, onClose }: { editing: Editin
           )}
           {problem && <Notice bad>{problem}</Notice>}
           <DialogFooter>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-            <Button type="submit" size="sm" loading={busy} disabled={!name.trim()}>{editing?.saveLabel}</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button type="submit" size="sm" loading={busy} disabled={!name.trim() || !dirty}>{editing?.saveLabel}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -143,7 +149,7 @@ export default function Contacts(_props: { user: User }) {
     setBusy(true)
     try {
       const r = await postForm(path, fields)
-      if (r.messages.length) toast(r.messages.join(" "), r.undo ? { action: { label: "Undo", run: () => void send(r.undo!) } } : {})
+      if (r.messages.length) toast(r.messages.join(" "), r.undo ? { action: { label: "Undo", run: () => { if (!busy) void send(r.undo!) } } } : {})
       await load(); return true
     } catch (e) {
       const m = e instanceof ApiError ? e.message : "That did not save"
@@ -208,20 +214,18 @@ export default function Contacts(_props: { user: User }) {
     table = (
       <table className="w-full text-[13px]">
         <thead><tr><th className={th}>Product</th><th className={th}>Used in</th><th className={th}><span className="sr-only">Actions</span></th></tr></thead>
-        <tbody>
-          {groups.map((g) => (
-            <Fragment key={g.id}>
-              <tr className="border-t border-border bg-muted/60">
-                <th scope="rowgroup" colSpan={2} className="px-3 py-1.5 text-left text-[12px] font-semibold">{g.name} <span className="font-normal text-muted-foreground">· {g.items.length || "no products yet"}</span></th>
-                <td className="px-3 py-1 text-right">
-                  <button type="button" aria-disabled={busy || undefined} className="whitespace-nowrap rounded-sm text-[12px] font-medium text-primary-text hover:underline aria-disabled:opacity-40" aria-label={`Add a product under ${g.name}`}
-                    onClick={() => { if (!busy) setEditing(addFor("products", { title: g.id ? `Add a ${g.name} product` : "Add product", vendor: g.id || null })) }}>+ Add</button>
-                </td>
-              </tr>
-              {simpleRows("products", g.items, false)}
-            </Fragment>
-          ))}
-        </tbody>
+        {groups.map((g) => (
+          <tbody key={g.id}>
+            <tr className="border-t border-border bg-muted/60">
+              <th scope="rowgroup" colSpan={2} className="px-3 py-1.5 text-left text-[12px] font-semibold">{g.name} <span className="font-normal text-muted-foreground">· {g.items.length || "no products yet"}</span></th>
+              <td className="px-3 py-1 text-right">
+                <button type="button" aria-disabled={busy || undefined} className="whitespace-nowrap rounded-sm text-[12px] font-medium text-primary-text hover:underline aria-disabled:opacity-40" aria-label={`Add a product under ${g.name}`}
+                  onClick={() => { if (!busy) setEditing(addFor("products", { title: g.id ? `Add a ${g.name} product` : "Add product", vendor: g.id || null })) }}>+ Add</button>
+              </td>
+            </tr>
+            {simpleRows("products", g.items, false)}
+          </tbody>
+        ))}
       </table>
     )
   } else {
@@ -281,7 +285,7 @@ export default function Contacts(_props: { user: User }) {
 
   return (
     <div className="px-5 pb-6 pt-4">
-      <PageHeader title="Contacts & partners" lede="The names the project form offers; a rename here updates every rollout that uses it." />
+      <PageHeader title="Contacts & partners" lede="The names the rollout form offers; a rename here updates every rollout that uses it." />
       <Tabs value={tab} onValueChange={(v) => pick(v as TabKey)} className="mt-4">
         <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
           {TABS.map((t) => (

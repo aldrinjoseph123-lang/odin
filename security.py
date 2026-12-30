@@ -177,6 +177,10 @@ def rate_limited(key, limit, window_minutes, any_ip=False):
     count the key from every address (a per-account or per-target limit)."""
     if _hits(key, window_minutes, any_ip) >= limit:
         return True
+    # hits older than this key's own window count for nothing: drop them as it goes, so a key that is
+    # used all day (a read token polling) holds at most `limit` rows, not a week of them (security review, 14 Nov 2026)
+    get_db().execute("DELETE FROM login_attempts WHERE username = ? AND success = 0 AND attempted_at < ?",
+                     (key, (datetime.utcnow() - timedelta(minutes=window_minutes)).isoformat()))
     record_login_attempt(key, success=False)
     return False
 
@@ -264,8 +268,8 @@ def valid_username(name):
     return isinstance(name, str) and bool(_USERNAME_RE.fullmatch(name))
 
 
-# Leading bytes each allowed type must start with. Types absent here (txt, csv,
-# eml) have no reliable signature and are accepted on extension alone.
+# Leading bytes each allowed type must start with. The text types (txt, csv,
+# eml) have no signature: they must read as text instead (TEXT_TYPES below).
 FILE_SIGNATURES = {
     "pdf": (b"%PDF",),
     "png": (b"\x89PNG",),
@@ -277,18 +281,34 @@ FILE_SIGNATURES = {
 }
 
 
+TEXT_TYPES = ("txt", "csv", "eml")
+TEXT_SNIFF_BYTES = 8192
+UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
+
+
 def content_matches_extension(file):
     """True if the upload's first bytes match what its extension claims.
 
     The extension allowlist stops .html; this stops an HTML document renamed
-    to .pdf. Neither is antivirus — a clamd sidecar is the next layer up.
+    to .pdf and a binary renamed to .txt. Neither is antivirus: the user chose
+    not to add a scanner (14 Nov 2026, docs/DECISIONS.md).
     """
     ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
     signatures = FILE_SIGNATURES.get(ext)
-    if not signatures:
+    if not signatures and ext not in TEXT_TYPES:
         return True
-    head = file.stream.read(8)
+    head = file.stream.read(TEXT_SNIFF_BYTES if ext in TEXT_TYPES else 12 if ext == "webp" else 8)
     file.stream.seek(0)
+    if ext in TEXT_TYPES:   # a program or archive renamed to .txt holds NUL bytes; text does not, unless it is
+        if head.startswith(UTF16_MARKS):   # UTF-16 (Excel's "Unicode Text"): decode and ensure no U+0000 code unit
+            even = head[:len(head) - (len(head) % 2)]
+            try:
+                return "\x00" not in even.decode("utf-16")
+            except UnicodeDecodeError:
+                return False
+        return b"\x00" not in head
+    if ext == "webp":
+        return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
     return any(head.startswith(sig) for sig in signatures)
 
 

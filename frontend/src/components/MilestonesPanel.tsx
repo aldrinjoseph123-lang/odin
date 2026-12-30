@@ -76,7 +76,7 @@ export function MilestonesPanel({ projectId, onChanged }: { projectId: number; o
                 <Diamond className={cn("mt-1 h-4 w-4 shrink-0", m.done ? "fill-current text-ok" : late > 0 ? "text-warn" : "text-muted-foreground")} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className={cn("block font-medium", m.done && "text-muted-foreground line-through")}>{m.name}</span>
-                  <span className="block text-[12px] text-muted-foreground">{m.done ? `Reached ${fmtDate(m.done_at!.slice(0, 10))}` : late > 0 ? "Missed" : "Ahead"}{m.stage && ` · ${m.stage}`}</span>
+                  <span className="block text-[12px] text-muted-foreground">{m.done ? (m.done_at ? `Reached ${fmtDate(m.done_at.slice(0, 10))}` : "Reached") : late > 0 ? "Missed" : "Ahead"}{m.stage && ` · ${m.stage}`}</span>
                 </span>
                 {m.customer_visible && <Eye className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Shown to the customer" />}
                 <span className={cn("shrink-0 whitespace-nowrap text-[12px]", late > 0 ? "font-medium text-warn" : "text-muted-foreground")}>{late > 0 ? `${late} d late · ${fmtDate(m.date)}` : fmtDate(m.date)}</span>

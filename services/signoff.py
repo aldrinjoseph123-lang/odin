@@ -310,7 +310,8 @@ def send(project, body, author, commit=True):
     # a double submit (two clicks, two tabs) sends one version, not two (F-M5)
     last = latest(pid)
     if last and last["status"] == "sent" and last["created_by"] == author and last["created_at"] >= (datetime.utcnow() - timedelta(seconds=10)).isoformat():
-        db.rollback()
+        if commit:
+            db.rollback()
         raise ValueError(f"Version {last['version']} was sent a moment ago")
     version = db.execute("SELECT COALESCE(MAX(version), 0) + 1 FROM signoffs WHERE project_id = ?", (pid,)).fetchone()[0]
     db.execute(f"UPDATE signoffs SET status = 'withdrawn' WHERE project_id = ? AND status IN ({','.join('?' * len(OPEN))})", (pid, *OPEN))
@@ -394,7 +395,7 @@ def countersign(row, body, ip, agent):
     now = _now()
     db = get_db()
     done = db.execute("UPDATE signoffs SET status = 'countersigned', counter_name = ?, counter_title = ?, counter_signed_at = ?, counter_ip = ?, counter_agent = ?, "
-                      "counter_signature = ?, completed_at = ? WHERE id = ? AND status = 'signed'", (name, title, now, ip, (agent or "")[:300], signature, now, row["id"])).rowcount
+                      "counter_signature = ?, completed_at = ? WHERE id = ? AND status = 'signed' AND superseded_at IS NULL", (name, title, now, ip, (agent or "")[:300], signature, now, row["id"])).rowcount
     if not done:
         db.rollback()
         raise ValueError("This version is not waiting for our countersignature")
@@ -413,7 +414,7 @@ def reject(project, row, comment, author):
     now = _now()
     db = get_db()
     # only a version still waiting: never overwrite one signed meanwhile, and one issue per rejection (F-M4)
-    done = db.execute("UPDATE signoffs SET status = 'rejected', reject_comment = ?, rejected_at = ? WHERE id = ? AND status = 'sent'", (comment, now, row["id"])).rowcount
+    done = db.execute("UPDATE signoffs SET status = 'rejected', reject_comment = ?, rejected_at = ? WHERE id = ? AND status = 'sent' AND superseded_at IS NULL", (comment, now, row["id"])).rowcount
     if not done:
         db.rollback()
         raise ValueError("This version is not waiting for a signature")
@@ -435,7 +436,7 @@ def withdraw(row):
     if row["status"] not in OPEN:
         raise ValueError("Only a version waiting for signatures can be withdrawn")
     db = get_db()
-    if not db.execute("UPDATE signoffs SET status = 'withdrawn' WHERE id = ? AND status IN ('sent', 'signed')", (row["id"],)).rowcount:
+    if not db.execute("UPDATE signoffs SET status = 'withdrawn' WHERE id = ? AND status IN ('sent', 'signed') AND superseded_at IS NULL", (row["id"],)).rowcount:
         raise ValueError("Only a version waiting for signatures can be withdrawn")
     touch_project(db, row["project_id"])
     db.commit()
@@ -448,7 +449,7 @@ def record_upload(row, document_id, name, title, signed_on):
     now = _now()
     db = get_db()
     if not db.execute("UPDATE signoffs SET status = 'uploaded', document_id = ?, signer_name = COALESCE(signer_name, ?), signer_title = COALESCE(signer_title, ?), "
-                      "signed_at = COALESCE(signed_at, ?), completed_at = ? WHERE id = ? AND status IN ('sent', 'signed')",
+                      "signed_at = COALESCE(signed_at, ?), completed_at = ? WHERE id = ? AND status IN ('sent', 'signed') AND superseded_at IS NULL",
                       (document_id, name, title, signed_on, now, row["id"])).rowcount:
         raise ValueError("Upload the signed copy of a version that is waiting for signatures")
     touch_project(db, row["project_id"])
@@ -465,8 +466,6 @@ def waive(project, reason, author):
     reason = text_field(reason, 1000, "Reason", multiline=True)
     if len(reason) < 10:
         raise ValueError("Give the reason in a sentence")
-    if done := completed(project["id"]):
-        raise ValueError(_closed(done))
     early = sendable(project)   # a waiver stands in for the signatures, not for the stages before them (sim L-12)
     if early:
         raise ValueError(early.replace("Send the sign-off", "Waive the sign-off"))
@@ -506,10 +505,18 @@ def view(row, staff, partner_cut=False):
     if staff:
         d.update(signed_ip=row["signed_ip"], signed_agent=row["signed_agent"], counter_ip=row["counter_ip"], counter_agent=row["counter_agent"])
     if partner_cut:
+        proj = d["content"].get("project", {})
+        po = proj.get("po_number")
         for k in ("po_number", "po_date", "partner_name"):
-            d["content"].get("project", {}).pop(k, None)
+            proj.pop(k, None)
+        if po and isinstance(po, str) and len(po) >= 3:
+            for tk in ("intro", "closing", "statement", "summary", "terms"):
+                if isinstance(d["content"].get(tk), str) and po in d["content"][tk]:
+                    d["content"][tk] = d["content"][tk].replace(po, "[redacted]")
         if isinstance(d["content"].get("signer"), dict):
             d["content"]["signer"] = {k: v for k, v in d["content"]["signer"].items() if k != "email"}
+        for k in ("link_issued_by", "link_issued_at", "waived_by", "waiver_reason"):
+            d[k] = None
         d["signer_email"] = None
         d["signature"] = d["counter_signature"] = None
     return d

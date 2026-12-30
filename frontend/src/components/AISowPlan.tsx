@@ -41,31 +41,33 @@ export function AISowPlan({ projectId, onAdded }: { projectId: number; onAdded: 
       ...p.tasks.map((item, i) => ({ kind: "task" as const, item, key: `task:${i}` })),
       ...p.customer_obligations.map((item, i) => ({ kind: "customer" as const, item, key: `customer:${i}` })),
     ].filter((x) => picked.has(x.key))
-    let taken = 0
+    const added: string[] = []
     try {
       for (const c of chosen) {
         if (c.kind === "scope") await saveScope(projectId, { title: c.item.title.slice(0, 300), detail: c.item.detail ?? "", status: "agreed", note: "" })
         else await addTask(projectId, { title: (c.kind === "customer" ? `Customer: ${c.item.title}` : c.item.title).slice(0, 200), stage: c.item.stage ?? "" })
-        taken += 1
+        added.push(c.key)
       }
     } catch (e) {
-      if (taken) { await closeAISuggestion(projectId, from.id, taken).catch(() => undefined); onAdded() }
-      throw new ApiError(0, `${taken} added, then: ${e instanceof ApiError ? e.message : "that did not save"}`)
+      if (added.length) { setPicked((p) => { const n = new Set(p); for (const k of added) n.delete(k); return n }); onAdded() }
+      throw new ApiError(0, `${added.length} added, then: ${e instanceof ApiError ? e.message : "that did not save"}`)
     }
-    await closeAISuggestion(projectId, from.id, taken)
+    await closeAISuggestion(projectId, from.id, added.length)
     onAdded()
   })
   const toggle = (key: string) => setPicked((p) => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n })
   const row = (kind: string, item: SowItem, i: number, extra?: string) => {
     const key = `${kind}:${i}`
     return (
-      <li key={key} className="flex items-start gap-2 py-2">
-        <input type="checkbox" className={`mt-1 ${checkbox}`} checked={picked.has(key)} onChange={() => toggle(key)} aria-label={`Add ${item.title}`} />
-        <span className="min-w-0 flex-1">
-          <span className="font-medium">{item.title}</span>{extra && <span className="text-muted-foreground"> · {extra}</span>}
-          {item.detail && <span className="block text-[12px] text-muted-foreground">{item.detail}</span>}
-          {item.quote && <q className="block text-[12px] italic text-muted-foreground">{item.quote}</q>}
-        </span>
+      <li key={key} className="py-2">
+        <label className="flex cursor-pointer items-start gap-2">
+          <input type="checkbox" className={`mt-1 ${checkbox}`} checked={picked.has(key)} onChange={() => toggle(key)} />
+          <span className="min-w-0 flex-1">
+            <span className="font-medium">{item.title}</span>{extra && <span className="text-muted-foreground"> · {extra}</span>}
+            {item.detail && <span className="block text-[12px] text-muted-foreground">{item.detail}</span>}
+            {item.quote && <q className="block text-[12px] italic text-muted-foreground">{item.quote}</q>}
+          </span>
+        </label>
       </li>
     )
   }
@@ -78,10 +80,10 @@ export function AISowPlan({ projectId, onAdded }: { projectId: number; onAdded: 
             : sug ? <>AI suggested plan from the documents, {fmtWhen(sug.created_at)}{sug.model ? ` · ${sug.model}` : ""}. Untick what you do not want, then add the rest.</>
               : "Suggest the scope items and tasks from the PO and scope of work with AI. Pick the documents to read:"}
           {lastJob?.status === "failed" && <Notice bad>The last reading did not finish: {lastJob.error}</Notice>}
-          {lastJob?.result?.skipped && <Notice bad>{lastJob.result.skipped}</Notice>}
+          {lastJob?.result?.skipped && <Notice>{lastJob.result.skipped}</Notice>}
           {note && <Notice bad={note.bad}>{note.text}</Notice>}
         </div>
-        {reading && s.job && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => cancelAIJob(projectId, s.job!.id))}>Cancel</Button>}
+        {reading && s.job && <Button size="sm" variant="ghost" loading={busy} disabled={busy} onClick={() => void act(() => cancelAIJob(projectId, s.job!.id))}>Cancel</Button>}
       </div>
       {reading && s.job && <AIProgress job={s.job} poll={poll} />}
       {!sug && !reading && (

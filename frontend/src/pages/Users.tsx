@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react"
 import { PageHeader } from "@/components/PageHeader"
 import { PanelTitle } from "@/components/PanelTitle"
 import { toast } from "@/lib/toast"
-import { field, fieldAuto, danger } from "@/lib/ui"
+import { checkbox, field, fieldAuto, danger } from "@/lib/ui"
 import { askConfirm } from "@/lib/confirm"
 import { Link } from "react-router-dom"
 import { UserAvatar } from "@/components/UserAvatar"
@@ -79,7 +79,7 @@ export default function Users({ user }: { user: User }) {
           </select>
           <Button size="sm" variant={f.review ? "default" : "outline"} aria-pressed={f.review} onClick={() => setF({ ...f, review: !f.review })}>Access review{flagged ? ` (${flagged})` : ""}</Button>
         </div>
-        {f.review && <p className="mb-3 max-w-prose text-[13px] text-muted-foreground">Accounts with no sign-in for {data.review_days} days, and partners or customers whose rollouts have all closed. Deactivate ends their sessions now and is audited. The window is a policy under Settings › People. Odin gives no one rights beyond their role, so there is nothing else to review.</p>}
+        {f.review && <p className="mb-3 max-w-prose text-[13px] text-muted-foreground">Accounts with no sign-in for {data.review_days} days, and partners or customers whose rollouts have all closed. Deactivate ends their sessions now and is audited. The window is a policy under Settings › Sign-up &amp; activity. Odin gives no one rights beyond their role, so there is nothing else to review.</p>}
         {/* one row per person, as a receipt: who on the left, role and state in
             the middle, one Manage button on the right; the rarely used
             controls (email, sign-in options, password, deactivate) live in
@@ -224,6 +224,16 @@ function Manage({ u, self, microsoftOnly, minPassword, capacityDefault, colleagu
   const [problem, setProblem] = useState<string | null>(null)
   const [hours, setHours] = useState(u.capacity_hours == null ? "" : String(u.capacity_hours))
   const [handing, setHanding] = useState(false)
+  useEffect(() => {
+    if (open) {
+      setEmail(u.email ?? "")
+      setHours(u.capacity_hours == null ? "" : String(u.capacity_hours))
+      setPw("")
+      setProblem(null)
+    }
+  }, [open, u.id])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) setEmail(u.email ?? "") }, [u.email])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) setHours(u.capacity_hours == null ? "" : String(u.capacity_hours)) }, [u.capacity_hours])   // eslint-disable-line react-hooks/exhaustive-deps
   const holds = u.holds.tasks + u.holds.rollouts + u.holds.raid
   const act = (path: string, fields: Record<string, string>, confirmText?: string) => { setProblem(null); return send(path, fields, confirmText, setProblem) }
   const canReset = u.kind !== "external" && (!microsoftOnly || u.password_login)
@@ -238,22 +248,24 @@ function Manage({ u, self, microsoftOnly, minPassword, capacityDefault, colleagu
           <DialogDescription>{u.kind === "external" ? "Partner or customer account" : `${u.username} · ${u.role}`} · added {fmtWhen(u.created_at)}</DialogDescription>
         </DialogHeader>
         {problem && <Notice bad>{problem}</Notice>}
-        <form onSubmit={(e) => { e.preventDefault(); if (email !== (u.email ?? "")) void act(`/users/${u.id}/email`, { email }) }} className="grid grid-cols-1 gap-2">
-          <Field label="Email">
-            <span className="flex gap-2">
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" maxLength={254} aria-label={`Email for ${u.name}`} className="h-8 flex-1 text-[13px]" />
-              <Button type="submit" size="sm" loading={busy} disabled={email === (u.email ?? "")}>Save</Button>
-            </span>
-          </Field>
+        <form onSubmit={(e) => { e.preventDefault(); if (email !== (u.email ?? "")) void act(`/users/${u.id}/email`, { email }) }} className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Field label="Email">
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" maxLength={254} aria-label={`Email for ${u.name}`} className="h-8 text-[13px]" />
+            </Field>
+          </div>
+          <Button type="submit" size="sm" loading={busy} disabled={email === (u.email ?? "")}>Save</Button>
         </form>
         {u.kind !== "external" && (
           <form className={section} onSubmit={(e) => { e.preventDefault(); void act(`/users/${u.id}/capacity`, { capacity_hours: hours.trim() }) }}>
-            <Field label="Capacity (hours a week)" hint={`Blank takes the workspace default, ${capacityDefault} h. For part-timers; People › Workload counts against it.`}>
-              <span className="flex gap-2">
-                <Input type="number" min={1} max={80} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} placeholder={`${capacityDefault} (default)`} aria-label={`Capacity for ${u.name}`} className="h-8 flex-1 text-[13px]" />
-                <Button type="submit" size="sm" loading={busy} disabled={hours.trim() === (u.capacity_hours == null ? "" : String(u.capacity_hours))}>Save</Button>
-              </span>
-            </Field>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <Field label="Capacity (hours a week)" hint={`Blank takes the workspace default, ${capacityDefault} h. For part-timers; People › Workload counts against it.`}>
+                  <Input type="number" min={1} max={80} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} placeholder={`${capacityDefault} (default)`} aria-label={`Capacity for ${u.name}`} className="h-8 text-[13px]" />
+                </Field>
+              </div>
+              <Button type="submit" size="sm" className="mt-6" loading={busy} disabled={hours.trim() === (u.capacity_hours == null ? "" : String(u.capacity_hours))}>Save</Button>
+            </div>
           </form>
         )}
         {u.kind !== "external" && (
@@ -262,7 +274,7 @@ function Manage({ u, self, microsoftOnly, minPassword, capacityDefault, colleagu
             <p className="max-w-prose text-[13px] text-muted-foreground">{signInText(u, microsoftOnly).replace(/^./, (c) => c.toUpperCase())}.</p>
             {microsoftOnly && (
               <label className="flex items-center gap-2 text-[13px]">
-                <input type="checkbox" checked={u.password_login} aria-disabled={busy || undefined} onChange={(e) => act(`/users/${u.id}/password-login`, e.target.checked ? { allowed: "on" } : {})} className="h-4 w-4 accent-primary" />
+                <input type="checkbox" checked={u.password_login} aria-disabled={busy || undefined} onChange={(e) => act(`/users/${u.id}/password-login`, e.target.checked ? { allowed: "on" } : {})} className={checkbox} />
                 Keep a password too (the emergency way in while Microsoft is required)
               </label>
             )}
@@ -277,12 +289,14 @@ function Manage({ u, self, microsoftOnly, minPassword, capacityDefault, colleagu
         )}
         {canReset && (
           <form className={section} onSubmit={(e) => { e.preventDefault(); void act(`/users/${u.id}/reset-password`, { new_password: pw }).then((ok) => { if (ok) setPw("") }) }}>
-            <Field label="Set a new password" hint="They must change it at their next sign-in; their sessions end.">
-              <span className="flex gap-2">
-                <Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={`At least ${minPassword} characters`} aria-label={`New password for ${u.name}`} minLength={minPassword} required autoComplete="new-password" className="h-8 flex-1 text-[13px]" />
-                <Button type="submit" size="sm" loading={busy}>Set</Button>
-              </span>
-            </Field>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <Field label="Set a new password" hint="They must change it at their next sign-in; their sessions end.">
+                  <Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={`At least ${minPassword} characters`} aria-label={`New password for ${u.name}`} minLength={minPassword} required autoComplete="new-password" className="h-8 text-[13px]" />
+                </Field>
+              </div>
+              <Button type="submit" size="sm" className="mt-6" loading={busy}>Set</Button>
+            </div>
           </form>
         )}
         {!self && (
@@ -346,6 +360,12 @@ function SignupLinksPanel() {
     } catch (x) { setErr(x instanceof ApiError ? x.message : "That did not work") } finally { setBusy(false) }
   }
   const open = d.links.filter((l) => l.state === "open")
+  async function revoke(fn: () => Promise<unknown>, fallback: string) {
+    setBusy(true); setErr(null)
+    try { await fn(); await load() }
+    catch (x) { setErr(x instanceof ApiError ? x.message : fallback) }
+    finally { setBusy(false) }
+  }
   return (
     <section className="panel p-4" aria-label="Sign-up links">
       <PanelTitle n={false} className="mb-1">Sign-up links</PanelTitle>
@@ -376,7 +396,7 @@ function SignupLinksPanel() {
             <li key={l.id} className="flex items-center gap-2 py-2">
               <span className="min-w-0 flex-1"><span className="block truncate font-medium" title={l.label}>{l.label}</span>
                 <span className="block truncate text-[12px] text-muted-foreground">{l.role}{l.project ? ` · ${l.project}` : ""} · {l.uses}/{l.max_uses} used · {l.state === "open" ? `until ${fmtWhen(l.expires_at)}` : l.state}</span></span>
-              {l.state === "open" && <Button size="sm" variant="ghost" className={danger} disabled={busy} onClick={async () => { if (await askConfirm(`Revoke the link for ${l.label}?`)) void revokeSignupLink(l.id).then(load).catch((x) => setErr(x instanceof ApiError ? x.message : "Could not revoke the link")) }}>Revoke</Button>}
+              {l.state === "open" && <Button size="sm" variant="ghost" className={danger} disabled={busy} onClick={async () => { if (await askConfirm(`Revoke the link for ${l.label}?`)) void revoke(() => revokeSignupLink(l.id), "Could not revoke the link") }}>Revoke</Button>}
             </li>
           ))}
         </ul>
@@ -384,7 +404,7 @@ function SignupLinksPanel() {
       {err && !d.enabled && <Notice bad className="mt-2">{err}</Notice>}
       {open.length === 0 && d.links.length > 0 && <p className="max-w-prose mt-2 text-[12px] text-muted-foreground">No open links.</p>}
       {open.length > 1 && <Button size="sm" variant="ghost" className={cn("mt-2", danger)} disabled={busy}
-        onClick={async () => { if (await askConfirm(`Revoke all ${open.length} open links? Anyone holding one can no longer sign up with it.`)) void revokeAllSignupLinks().then(load).catch((x) => setErr(x instanceof ApiError ? x.message : "Could not revoke the links")) }}>Revoke all open links</Button>}
+        onClick={async () => { if (await askConfirm(`Revoke all ${open.length} open links? Anyone holding one can no longer sign up with it.`)) void revoke(() => revokeAllSignupLinks(), "Could not revoke the links") }}>Revoke all open links</Button>}
     </section>
   )
 }

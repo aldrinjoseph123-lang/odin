@@ -48,10 +48,24 @@ flock -n 9 || exit 0                      # a run is still going
 log() { echo "$(date -u +%FT%TZ) $*"; }
 cd "$APP" || { log "no $APP"; exit 1; }
 
+# Run a noisy command silently on success; log its combined output if it fails.
+run_quiet() {
+  out=$(mktemp) || return 1
+  if "$@" >"$out" 2>&1; then
+    rm -f "$out"
+    return 0
+  else
+    rc=$?
+    cat "$out" >&2
+    rm -f "$out"
+    return $rc
+  fi
+}
+
 # A bell notice for the admins, read by the scheduler's next pass. A one-off
 # container like the backup, so it works while the app is down.
 tell_admins() {
-  echo "$1" | docker compose run --rm --no-deps -T app sh -c 'cat >> "${ODIN_DATA_DIR:-/data}/ops-notices"' >/dev/null 2>&1 \
+  echo "$1" | run_quiet docker compose run --rm --no-deps -T app sh -c 'cat >> "${ODIN_DATA_DIR:-/data}/ops-notices"' \
     || log "could not leave a notice for the admins"
 }
 
@@ -59,6 +73,9 @@ healthy() {   # Docker's own health checks: the app answers /healthz, the schedu
   for service in app scheduler; do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q $service)" 2>/dev/null)" = healthy ] || return 1
   done
+  # nginx has no health check of its own: it must be running and accept the config the release mounts,
+  # or the site is down behind a healthy app (a release that breaks the config rolls back like any other)
+  run_quiet docker compose exec -T nginx nginx -t
 }
 
 git fetch --quiet --tags origin main 2>/dev/null || { log "fetch failed"; exit 1; }
@@ -95,7 +112,7 @@ log "update $current -> $target"
 # A one-off container, so the backup works while the app is down (after a
 # failed rollback), and local only: a network share is mounted in the
 # scheduler, not here.
-if ! docker compose run --rm --no-deps -T app python backup.py --local >/dev/null 2>&1; then
+if ! run_quiet docker compose run --rm --no-deps -T app python backup.py --local; then
   record_failure
   log "backup failed: update to $target skipped; $again"
   tell_admins "The update to Odin $target was skipped because the backup before it failed. It is $again. Check the free disk space (docs/RUNBOOK.md, \"Disk full\")."
@@ -104,13 +121,13 @@ fi
 log "backup done"
 
 deploy() {
-  git checkout --quiet "$1" && docker compose up -d --build --quiet-pull >/dev/null 2>&1 || return 1
+  git checkout --quiet "$1" && run_quiet docker compose up -d --build --quiet-pull || return 1
   # nginx's config is a file mounted from the checkout: recreate it so a changed config applies
-  docker compose up -d --no-deps --force-recreate nginx >/dev/null 2>&1 || return 1
+  run_quiet docker compose up -d --no-deps --force-recreate nginx || return 1
   i=0
   # the app needs a moment after a restart, and the scheduler starts once the app is healthy
   until healthy && docker compose exec -T app python preflight.py --update >/dev/null 2>&1; do
-    i=$((i + 1)); [ $i -ge 18 ] && return 1; sleep 10
+    i=$((i + 1)); [ $i -ge 18 ] && { docker compose exec -T app python preflight.py --update >&2 || true; return 1; }; sleep 10
   done
 }
 

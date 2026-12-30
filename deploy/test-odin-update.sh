@@ -28,6 +28,7 @@ case "$*" in
   *"ps -q scheduler"*) echo scheduler;;
   *"inspect"*) [ -e "$CFG/app_down" ] && exit 1   # the container's name is the last word: app, scheduler
                eval "name=\${$#}"; grep -qx "$tag" "$CFG/unhealthy_$name" 2>/dev/null && echo starting || echo healthy;;
+  *"nginx -t"*) ! grep -qx "$tag" "$CFG/nginx_fail" 2>/dev/null;;
   *"preflight.py --update"*) ! grep -qx "$tag" "$CFG/preflight_fail" 2>/dev/null;;
   *"preflight.py"*) exit 1;;   # the full check would fail on settings: the updater must ask for --update
   *) true;;
@@ -71,6 +72,7 @@ rm "$S/state/hold"; run;                                                on v1.9.
 on v1.9.0 "a scheduler that never turns healthy rolls back"
 grep -q "update to Odin v1.10.0 failed and the server went back to v1.9.0" "$CFG/notices" || { echo "FAIL the admins get a notice"; cat "$S/log"; exit 1; }; echo "ok   a failed update leaves a notice for the admins"
 release v1.10.1; echo v1.10.1 > "$CFG/preflight_fail"; run;             on v1.9.0 "a failed preflight rolls back"
+release v1.10.2; echo v1.10.2 > "$CFG/nginx_fail"; run;                 on v1.9.0 "an nginx that is down or refuses its config rolls back"
 
 # the deployed record, not git HEAD, says what runs; a failed backup is counted and told
 count() { if [ -f "$CFG/$1" ]; then wc -l < "$CFG/$1" | tr -d ' '; else echo 0; fi; }

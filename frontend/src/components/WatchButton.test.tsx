@@ -10,7 +10,7 @@ vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api"
 describe("WatchButton", () => {
   it("a participant mutes and unmutes", async () => {
     api.setWatch.mockResolvedValueOnce({ can: "mute", on: true }).mockResolvedValueOnce({ can: "mute", on: false })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<WatchButton projectId={4} watch={{ can: "mute", on: false }} />)
     await user.click(screen.getByRole("button", { name: "Mute updates" }))
     expect(api.setWatch).toHaveBeenLastCalledWith(4, true)

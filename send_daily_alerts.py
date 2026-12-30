@@ -16,8 +16,6 @@ from policies import policy
 from services.alerts import build_alerts, project_states
 from services.fmt import plural
 
-import graph
-
 
 def _format_alerts_html(alerts):
     from markupsafe import escape
@@ -104,9 +102,10 @@ def main():
         sent_anything = False
 
         if policy("notify_teams_enabled"):
-            ok, error = graph.send_teams_message(f"<b>Daily Odin Alert Digest</b><br>{html}")
-            print("Teams digest sent." if ok else f"Teams digest failed: {error}")
-            sent_anything = sent_anything or ok
+            from services import outbox
+            outbox.add("teams", outbox.BULK, to="channel", html=f"<b>Daily Odin Alert Digest</b><br>{html}")
+            print("Teams digest queued.")
+            sent_anything = True
 
         # Admins get the whole picture, each project manager their own rollouts:
         # the bell always, email unless they turned alert mails off.

@@ -14,7 +14,7 @@ function Host({ start = [] as number[], options = OPTIONS }) {
 
 describe("WaitsOnPicker", () => {
   it("adds a task, offers only the ones left, and removes a chip", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<Host />)
     await user.selectOptions(screen.getByRole("combobox", { name: "Waits on" }), "Order sensors")
     expect(screen.getByRole("status")).toHaveTextContent("1")

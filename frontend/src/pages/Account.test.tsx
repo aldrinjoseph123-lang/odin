@@ -29,7 +29,7 @@ const page = (prefs = { date_format: "dmy", undo_minutes: 5, password_min_length
 describe("Account", () => {
   it("Save for the notifications wakes only when a choice differs from what is saved, and sends each kind's choice", async () => {
     api.postForm.mockResolvedValue({ messages: ["Notification settings saved"] })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     page()
     const save = (await screen.findByText("Tell me about")).closest("form")!.querySelector("button[type=submit]") as HTMLButtonElement
     expect(save).toHaveAttribute("aria-disabled", "true")
@@ -45,7 +45,7 @@ describe("Account", () => {
 
   it("makes a calendar feed and shows its address once", async () => {
     api.makeCalendarFeed.mockResolvedValue({ ok: true, url: "https://odin.example/feeds/calendar/abc.ics" })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     page()
     await user.click(await screen.findByRole("button", { name: "Make a feed" }))
     expect(await screen.findByLabelText("Calendar feed address")).toHaveValue("https://odin.example/feeds/calendar/abc.ics")
@@ -66,7 +66,7 @@ describe("Account", () => {
 
   it("takes the password length from the session and shows a refusal beside the form", async () => {
     api.postForm.mockRejectedValue(new Error("x"))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     page()
     const field = await screen.findByLabelText("New password")
     expect(field).toHaveAttribute("minlength", "16")
@@ -80,7 +80,7 @@ describe("Account", () => {
 
   it("re-picking the current theme sends nothing, and Remove asks first", async () => {
     api.postForm.mockClear()
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     page()
     await user.click(await screen.findByRole("radio", { name: "Light" }))
     expect(api.postForm).not.toHaveBeenCalled()
@@ -92,7 +92,7 @@ describe("Account", () => {
   })
 
   it("Upload with no file says to choose one", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     page()
     await user.click(await screen.findByRole("button", { name: "Upload" }))
     expect(screen.getByRole("alert")).toHaveTextContent("Choose a picture first")

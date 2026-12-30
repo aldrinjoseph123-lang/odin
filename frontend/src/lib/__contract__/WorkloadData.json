@@ -9,27 +9,27 @@
    "custom_capacity": false,
    "id": 1,
    "name": "Admin",
-   "peak": 327,
+   "peak": 333,
    "role": "Admin",
    "rollouts": 22,
    "weeks": [
     {
-     "hours": 98.0,
+     "hours": 100.0,
      "level": "over",
-     "pct": 327,
+     "pct": 333,
      "pm_hours": 88,
-     "task_hours": 10.0,
-     "tasks": 5,
-     "week": "2026-10-26"
+     "task_hours": 12.0,
+     "tasks": 6,
+     "week": "2026-01-01"
     },
     {
-     "hours": 90.0,
+     "hours": 88.0,
      "level": "over",
-     "pct": 300,
+     "pct": 293,
      "pm_hours": 88,
-     "task_hours": 2.0,
-     "tasks": 1,
-     "week": "2026-11-02"
+     "task_hours": 0.0,
+     "tasks": 0,
+     "week": "2026-01-01"
     }
    ]
   },
@@ -50,7 +50,7 @@
      "pm_hours": 0,
      "task_hours": 18.0,
      "tasks": 7,
-     "week": "2026-10-26"
+     "week": "2026-01-01"
     },
     {
      "hours": 2.0,
@@ -59,15 +59,15 @@
      "pm_hours": 0,
      "task_hours": 2.0,
      "tasks": 1,
-     "week": "2026-11-02"
+     "week": "2026-01-01"
     }
    ]
   }
  ],
- "today": "2026-10-29",
+ "today": "2026-01-01",
  "warn_pct": 90,
  "weeks": [
-  "2026-10-26",
-  "2026-11-02"
+  "2026-01-01",
+  "2026-01-01"
  ]
 }

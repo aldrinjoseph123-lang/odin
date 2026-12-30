@@ -10,7 +10,7 @@ const hana = { id: 6, name: "Hana Ito", role: "Member" } as AdminUser
 
 describe("Hand over on leave", () => {
   it("says what the person holds and hands it to the colleague in the same step", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const send = vi.fn(async () => true), onClose = vi.fn()
     render(<HandOverDialog u={lee} colleagues={[hana]} busy={false} send={send} onClose={onClose} />)
     expect(screen.getByText(/2 open tasks, 1 rollout they manage, 3 RAID items/)).toBeInTheDocument()
@@ -21,7 +21,7 @@ describe("Hand over on leave", () => {
   })
 
   it("deactivates without moving anything when nobody is picked, and stays open on a refusal", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const send = vi.fn(async (_p: string, _f: Record<string, string>, _c?: string, onError?: (m: string) => void) => { onError?.("Hana cannot manage rollouts"); return false }), onClose = vi.fn()
     render(<HandOverDialog u={lee} colleagues={[hana]} busy={false} send={send} onClose={onClose} />)
     await user.click(screen.getByRole("button", { name: "Deactivate" }))

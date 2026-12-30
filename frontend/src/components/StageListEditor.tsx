@@ -31,7 +31,8 @@ export function StageListEditor({ rows, current, busy, send, paths, label = "thi
   const [newName, setNewName] = useState("")
   // the last stage is the finish line: a rollout never leaves it forward, so it asks nothing
   const gated = rows.slice(0, -1)
-  const gatesChanged = gated.some((s) => gates[s.id].tasks !== !!s.gate_tasks || gates[s.id].docs.join("\n") !== (s.required_docs ?? []).join("\n"))
+  const sameDocs = (a: string[], b: string[]) => [...a].sort().join("\n") === [...b].sort().join("\n")
+  const gatesChanged = gated.some((s) => gates[s.id].tasks !== !!s.gate_tasks || !sameDocs(gates[s.id].docs, s.required_docs ?? []))
   const toggleDoc = (id: number, c: string) => setGates({ ...gates, [id]: { ...gates[id], docs: gates[id].docs.includes(c) ? gates[id].docs.filter((x) => x !== c) : [...gates[id].docs, c] } })
   function saveGates(e: FormEvent) {
     e.preventDefault()
@@ -49,9 +50,9 @@ export function StageListEditor({ rows, current, busy, send, paths, label = "thi
       {rows.map((s, i) => (
         <DragRow key={s.id} id={s.id} className="flex flex-wrap items-center gap-2">
           <MoveArrows name={s.name} first={i === 0} last={i === rows.length - 1} busy={busy} onMove={(direction) => send(paths.move(s.id), { direction })} />
-          <form onSubmit={(e) => { e.preventDefault(); if ((names[s.id] ?? "").trim() && names[s.id] !== s.name) void send(paths.rename(s.id), { name: names[s.id] }) }} className="flex min-w-0 flex-1 items-center gap-2">
+          <form onSubmit={(e) => { e.preventDefault(); const trimmed = (names[s.id] ?? "").trim(); if (trimmed && trimmed !== s.name) void send(paths.rename(s.id), { name: trimmed }) }} className="flex min-w-0 flex-1 items-center gap-2">
             <Input value={names[s.id] ?? ""} onChange={(e) => setNames({ ...names, [s.id]: e.target.value })} aria-label={`Rename stage ${s.name}`} maxLength={80} className={cn("h-7 min-w-32 flex-1 text-[13px]", s.name === current && "font-medium")} />
-            {names[s.id] !== undefined && names[s.id] !== s.name && <Button type="submit" size="sm" variant="outline" className="h-7" loading={busy}>Rename</Button>}
+            {names[s.id] !== undefined && names[s.id].trim() !== "" && names[s.id].trim() !== s.name && <Button type="submit" size="sm" variant="outline" className="h-7" loading={busy}>Rename</Button>}
           </form>
           <span className="w-16 text-right text-[12px] text-muted-foreground">{s.name === current ? "current" : i === rows.length - 1 ? "closed" : ""}</span>
           <Button type="button" variant="ghost" size="icon-sm" className="ml-1 text-muted-foreground hover:text-destructive" disabled={busy || s.name === current || rows.length <= 1} aria-label={`Delete ${s.name}`}

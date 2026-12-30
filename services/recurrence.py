@@ -86,13 +86,41 @@ def stalled_in(db, project_ids, today=None):
     if not project_ids:
         return {}
     today = (today or local_today(db)).isoformat()
+    marks = ",".join("?" * len(project_ids))
+    rows = db.execute(
+        "SELECT t.id, t.project_id, t.recur_from, t.done, t.recurrence, t.recur_spawned, t.due_date "
+        "FROM tasks t JOIN projects p ON p.id = t.project_id "
+        f"WHERE p.deleted_at IS NULL AND {PROJECT_OPEN_SQL} AND t.project_id IN ({marks}) "
+        "AND (t.recurrence IS NOT NULL OR t.recur_from IS NOT NULL) ORDER BY t.id",
+        tuple(project_ids),
+    ).fetchall()
+    meta = {r["id"]: (r["recur_from"], r["done"]) for r in rows}
+    # Load any ancestor tasks that may no longer carry recurrence flags (defensive)
+    missing = {parent for parent, _ in meta.values() if parent is not None and parent not in meta}
+    while missing:
+        m = ",".join("?" * len(missing))
+        extra = db.execute(f"SELECT id, recur_from, done FROM tasks WHERE id IN ({m})", tuple(missing)).fetchall()
+        missing = set()
+        for er in extra:
+            meta[er["id"]] = (er["recur_from"], er["done"])
+            if er["recur_from"] is not None and er["recur_from"] not in meta:
+                missing.add(er["recur_from"])
+
+    def has_open_earlier(tid):
+        seen, cur = {tid}, meta.get(tid, (None, 1))[0]
+        while cur is not None and cur not in seen:
+            seen.add(cur)
+            parent, done = meta.get(cur, (None, 1))
+            if not done:
+                return True
+            cur = parent
+        return False
+
     out = {}
-    for r in db.execute(
-            "SELECT t.id, t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.recurrence IS NOT NULL AND t.recur_spawned = 0 "
-            f"AND t.done = 0 AND t.due_date < ? AND p.deleted_at IS NULL AND {PROJECT_OPEN_SQL} AND t.project_id IN ({','.join('?' * len(project_ids))}) ORDER BY t.id",
-            (today, *project_ids)):
-        if _open_earlier(db, r["id"]):
-            out.setdefault(r["project_id"], []).append(r["id"])
+    for r in rows:
+        if r["recurrence"] is not None and r["recur_spawned"] == 0 and r["done"] == 0 and r["due_date"] and r["due_date"] < today:
+            if has_open_earlier(r["id"]):
+                out.setdefault(r["project_id"], []).append(r["id"])
     return out
 
 
@@ -144,9 +172,18 @@ def spawn_next(db, task_id, today=None, actor=None):
 def run_recurring(db=None, today=None):
     """The nightly pass: the next occurrence of every repeating task that is done
     or past its due day and has none yet. Returns how many were made."""
+    import logging
     db = db or get_db()
     today = today or local_today(db)
     due = [r[0] for r in db.execute(
         "SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.recurrence IS NOT NULL AND t.recur_spawned = 0 AND t.due_date IS NOT NULL "
         f"AND (t.done = 1 OR t.due_date < ?) AND p.deleted_at IS NULL AND {PROJECT_OPEN_SQL} ORDER BY t.id", (today.isoformat(),))]
-    return sum(1 for tid in due if spawn_next(db, tid, today, actor="scheduler"))
+    made = 0
+    for tid in due:
+        try:
+            if spawn_next(db, tid, today, actor="scheduler"):
+                made += 1
+        except Exception:  # noqa: BLE001 — one bad task row must not stop the rest of the workspace
+            db.rollback()
+            logging.getLogger(__name__).exception("recurrence failed for task %s", tid)
+    return made

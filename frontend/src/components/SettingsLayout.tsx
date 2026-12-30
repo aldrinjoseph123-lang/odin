@@ -4,17 +4,21 @@ import type { User } from "@/lib/api"
 import { Input } from "@/components/ui/input"
 import { policyIndex } from "@/lib/policyIndex"
 import { searchSettings, settingsAreas, type PolicyRef } from "@/lib/settingsMenu"
+import { useMedia } from "@/lib/useMeasure"
 import { cn } from "@/lib/utils"
 
 export function SettingsLayout({ user, children }: { user: User; children: ReactNode }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const isMd = useMedia("(min-width: 768px)")
   const groups = settingsAreas(user)
   // the filter (advice B14): areas by name and, for a settings manager, every setting by its label
   const [q, setQ] = useState("")
   const [names, setNames] = useState<PolicyRef[]>([])
-  const found = useMemo(() => searchSettings(user, names, q), [user, names, q])
-  const firstHit = found.areas[0]?.href ?? found.policies[0]?.href
+  const activeQ = isMd ? q.trim() : ""
+  const found = useMemo(() => searchSettings(user, names, activeQ), [user, names, activeQ])
+  const hits = [...found.areas.map((a) => ({ href: a.href, label: a.label, hint: "" })), ...found.policies.map((p) => ({ href: p.href, label: p.label, hint: p.areaLabel }))]
+  const firstHit = hits[0]?.href
   // one area is a page, not a menu
   if (groups.flatMap((g) => g.items).length < 2) return <>{children}</>
   return (
@@ -29,14 +33,15 @@ export function SettingsLayout({ user, children }: { user: User; children: React
               if (e.key === "Escape" && q) { e.stopPropagation(); setQ("") }
               else if (e.key === "Enter" && firstHit) { e.preventDefault(); setQ(""); navigate(firstHit) }
             }} />
-          {q.trim() ? (
-            <div className="grid gap-1" aria-live="polite">
-              {[...found.areas.map((a) => ({ href: a.href, label: a.label, hint: "" })), ...found.policies.map((p) => ({ href: p.href, label: p.label, hint: p.areaLabel }))].map((r) => (
+          <p className="sr-only" aria-live="polite">{activeQ ? `${hits.length} match${hits.length === 1 ? "" : "es"}` : ""}</p>
+          {activeQ ? (
+            <div className="grid gap-1">
+              {hits.map((r) => (
                 <Link key={r.href} to={r.href} onClick={() => setQ("")} className="rounded-lg px-3 py-2 text-[13px] font-medium text-nav-fg outline-none hover:bg-card/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
                   {r.label}{r.hint && <span className="block text-[12px] font-normal text-muted-foreground">{r.hint}</span>}
                 </Link>
               ))}
-              {!firstHit && <p className="px-3 py-2 text-[13px] text-muted-foreground">No setting matches “{q.trim()}”.</p>}
+              {!firstHit && <p className="px-3 py-2 text-[13px] text-muted-foreground">No setting matches “{activeQ}”.</p>}
             </div>
           ) : groups.map((g) => (
             <div key={g.label} className="flex shrink-0 gap-1 md:grid md:gap-1">

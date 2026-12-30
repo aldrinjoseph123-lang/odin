@@ -104,6 +104,8 @@ def move_stage(scope, scope_id, stage_id, direction):
     refused = _closes_unsigned(scope, scope_id, names)
     if refused:
         return refused
+    if names[-1] == SIGNOFF_STAGE and stages[-1]["name"] != SIGNOFF_STAGE:
+        return f"Keep {SIGNOFF_STAGE.lower()} before the final closing stage"
     db.execute(f"UPDATE {table} SET position = ? WHERE id = ?", (b["position"], a["id"]))
     db.execute(f"UPDATE {table} SET position = ? WHERE id = ?", (a["position"], b["id"]))
     db.commit()

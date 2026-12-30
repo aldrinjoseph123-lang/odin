@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import { askConfirm } from "@/lib/confirm"
 
 export const LEAVE_UNSAVED = "Leave this page? What you typed is not saved."
 
@@ -7,14 +8,29 @@ export const LEAVE_UNSAVED = "Leave this page? What you typed is not saved."
 // asks first (test report UX-9: in-app links dropped a half-filled form
 // without a word). Several dirty forms on one page ask once, with the words of
 // the latest (review P2-30: each settings card guards itself).
+// BrowserRouter does not expose useBlocker, so browser back/forward relies on
+// beforeunload; in-app link clicks use Odin's own confirm dialog.
 const guards = new Set<{ text: string }>()
+let bypass = false
 const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = "" }
 const click = (e: MouseEvent) => {
+  if (bypass) return
   const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
-  if (!a || a.target === "_blank" || a.hasAttribute("download") || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+  if (!a || a.target === "_blank" || a.hasAttribute("download") || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
   const to = new URL(a.href, location.href)
   if (to.origin !== location.origin || to.pathname + to.search === location.pathname + location.search) return
-  if (!window.confirm([...guards].at(-1)!.text)) { e.preventDefault(); e.stopPropagation() }
+  e.preventDefault()
+  e.stopPropagation()
+  const text = [...guards].at(-1)?.text ?? LEAVE_UNSAVED
+  void askConfirm(text, "Leave").then((ok) => {
+    if (!ok) return
+    if (a.isConnected) {
+      bypass = true
+      try { a.click() } finally { bypass = false }
+    } else {
+      window.location.assign(to.href)
+    }
+  })
 }
 
 export function useUnsavedGuard(dirty: boolean, text = LEAVE_UNSAVED) {

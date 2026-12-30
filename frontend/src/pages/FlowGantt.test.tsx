@@ -44,7 +44,7 @@ const dragBy = (bar: HTMLElement, px: number) => {
 
 describe("FlowGantt: drag a planned bar and save it", () => {
   it("a baselined plan needs a reason; the save sends the moved stage and the ones after it, and reloads", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount([row()])
     const bar = await screen.findByRole("button", { name: /^Scoping plan .* Drag to move/ })
     dragBy(bar, 36)
@@ -67,7 +67,7 @@ describe("FlowGantt: drag a planned bar and save it", () => {
   })
 
   it("an unbaselined plan saves without a reason, and Cancel changes nothing", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount([row({ baselined: false })])
     dragBy(await screen.findByRole("button", { name: /^Kickoff plan .* Drag to move/ }), 18)
     await user.click(await screen.findByRole("button", { name: "Cancel" }))
@@ -79,7 +79,7 @@ describe("FlowGantt: drag a planned bar and save it", () => {
   })
 
   it("a server refusal stays in the dialog and the dates are not reloaded", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     vi.mocked(api.savePlan).mockRejectedValueOnce(new api.ApiError(400, "That stage is already done"))
     mount([row({ baselined: false })])
     dragBy(await screen.findByRole("button", { name: /^Scoping plan .* Drag to move/ }), 18)

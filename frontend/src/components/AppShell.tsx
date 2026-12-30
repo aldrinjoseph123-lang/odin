@@ -20,11 +20,11 @@ import { Kbd } from "@/components/ui/kbd"
 import { useActivityPing } from "@/lib/useActivityPing"
 import { readPref } from "@/lib/usePref"
 import { settingsHome } from "@/lib/settingsMenu"
+import { clearDrafts } from "@/lib/drafts"
 import { WhatsNew } from "@/components/WhatsNew"
+import { toast } from "@/lib/toast"
 
-// White top bar, ink links, accent underline on the current section. Un-ported
-// pages are plain anchors (full navigation to Flask); React pages use <Link>.
-const REACT_PAGES = new Set(["/board", "/dashboard", "/people", "/projects", "/users", "/audit-logs", "/settings", "/settings/general", "/settings/contacts", "/account", "/my-work", "/alerts", "/analytics"])   // header links only
+// White top bar, ink links, accent underline on the current section.
 type Item = { href: string; label: string; count?: number; match: (path: string) => boolean }
 
 function NavLink({ item, current, onClick }: { item: Item; current: boolean; onClick?: () => void }) {
@@ -38,14 +38,12 @@ function NavLink({ item, current, onClick }: { item: Item; current: boolean; onC
       {item.count ? <Tag className="min-w-5 justify-center">{item.count > 99 ? "99+" : item.count}<span className="sr-only"> open</span></Tag> : null}
     </>
   )
-  return REACT_PAGES.has(item.href) ? (
+  return (
     <Link to={item.href} className={className} onClick={onClick} aria-current={current ? "page" : undefined}>{text}</Link>
-  ) : (
-    <a href={item.href} className={className} aria-current={current ? "page" : undefined}>{text}</a>
   )
 }
 
-export default function AppShell({ user, children, messages = [], onDismiss }: { user: User; children: ReactNode; messages?: string[]; onDismiss?: () => void }) {
+export default function AppShell({ user, children, messages = [], schedulerStaleMinutes, onDismiss }: { user: User; children: ReactNode; messages?: string[]; schedulerStaleMinutes?: number; onDismiss?: () => void }) {
   const { pathname, search } = useLocation()
   useActivityPing(user.prefs?.activity_idle_minutes ?? 5)
   const [open, setOpen] = useState(false)
@@ -66,9 +64,12 @@ export default function AppShell({ user, children, messages = [], onDismiss }: {
       e.preventDefault(); stops[to]?.focus()
     }
     const onDown = (e: PointerEvent) => { if (!inside(e.target)) setOpen(false) }
+    const mq = window.matchMedia("(min-width: 1280px)")
+    const onMq = (e: MediaQueryListEvent) => { if (e.matches) setOpen(false) }
     window.addEventListener("keydown", onKey)
     document.addEventListener("pointerdown", onDown)
-    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown) }
+    mq.addEventListener("change", onMq)
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); mq.removeEventListener("change", onMq) }
   }, [open])
   const { theme } = useAppearance()   // one theme for the header and the Account page (review P2-33)
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine)   // no connection: say so, keep the page (UI states, 2 Nov 2026)
@@ -115,8 +116,13 @@ export default function AppShell({ user, children, messages = [], onDismiss }: {
   const items = all.filter((item) => user.kind !== "external" || ["Flow", "Rollouts"].includes(item.label))
   async function signOut() {
     await flushAppearance()   // a theme click still waiting to save
-    await logout()
-    window.location.assign("/login")
+    try {
+      await logout()
+      clearDrafts()
+      window.location.assign("/login")
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not sign out. Try again.", { tone: "bad" })
+    }
   }
   return (
     <div className="flex min-h-svh flex-col">
@@ -127,7 +133,7 @@ export default function AppShell({ user, children, messages = [], onDismiss }: {
         {/* The admin's full row needs ~1,250 px (test report UX-1): below xl the
             links fold into the menu, and up to 2xl search is just its icon;
             bell, theme and avatar stay visible at every width. */}
-        <nav ref={navRef} aria-label="Main" className={cn("absolute inset-x-0 top-14 z-40 mx-3 flex-col gap-3 rounded-2xl bg-card p-4 shadow-pop xl:static xl:mx-0 xl:flex xl:flex-1 xl:flex-row xl:items-center xl:gap-4 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none xl:gap-6", open ? "flex" : "hidden")}>
+        <nav id="main-nav" ref={navRef} aria-label="Main" className={cn("absolute inset-x-0 top-18 z-40 mx-3 flex-col gap-3 rounded-2xl bg-card p-4 shadow-pop xl:static xl:mx-0 xl:flex xl:flex-1 xl:flex-row xl:items-center xl:gap-4 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none xl:gap-6", open ? "flex" : "hidden")}>
           <span className="flex flex-col gap-1 xl:flex-row xl:gap-0 xl:rounded-full xl:bg-card xl:p-1.5 xl:shadow-card">
             {items.map((item) => <NavLink key={item.label} item={item} current={item.match(pathname)} onClick={() => setOpen(false)} />)}
           </span>
@@ -137,7 +143,7 @@ export default function AppShell({ user, children, messages = [], onDismiss }: {
             <Search className="h-3.5 w-3.5 shrink-0" /><span className="flex-1 truncate xl:hidden 2xl:inline">Search…</span>
             <Kbd className="xl:hidden 2xl:inline-flex">{isMac ? "Cmd K" : "Ctrl K"}</Kbd>
           </button>
-          {user.permissions.includes("create_project") && user.kind !== "external" && <a href="/projects/new" className={buttonVariants({ size: "sm" })}>New project</a>}
+          {user.permissions.includes("create_project") && user.kind !== "external" && <Link to="/projects/new" onClick={() => setOpen(false)} className={buttonVariants({ size: "sm" })}>New project</Link>}
           {user.role === "Viewer" && <Tag kind="role">Read-only</Tag>}
           {user.kind === "external" && <Tag kind="role">{user.external_role === "Customer" ? "Customer access" : user.external_role ? "Partner access" : "External access"}</Tag>}
           <button type="button" onClick={signOut} className="text-left text-[13px] font-medium text-nav-fg hover:text-foreground xl:hidden">Log out</button>
@@ -162,18 +168,24 @@ export default function AppShell({ user, children, messages = [], onDismiss }: {
               <button type="button" onClick={() => { setAccount(false); void signOut() }} className="rounded-md px-2 py-2 text-left hover:bg-muted">Log out</button>
             </PopoverContent>
           </Popover>
-          <button ref={menuButton} type="button" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-nav-fg hover:bg-muted xl:hidden"><Menu className="h-5 w-5" /></button>
+          <button ref={menuButton} type="button" aria-label="Menu" aria-controls="main-nav" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-nav-fg hover:bg-muted xl:hidden"><Menu className="h-5 w-5" /></button>
         </div>
       </header>
       {/* the live region is always there, so words put in it are announced (review P3-46) */}
-      <div role="status">
+      <div role="status" className="empty:hidden print:hidden">
         {!online && (
-          <div className="mx-5 mt-3 rounded-full bg-card px-4 py-2 text-[13px] shadow-card print:hidden">No connection. What is on screen stays; saves and refreshes wait until it is back.</div>
+          <div className="mx-5 mt-3 rounded-2xl bg-card px-4 py-2 text-[13px] shadow-card print:hidden">No connection. What is on screen stays; saves and refreshes wait until it is back.</div>
+        )}
+        {schedulerStaleMinutes != null && schedulerStaleMinutes > 0 && user.role === "Admin" && (
+          <div className="mx-5 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-warn-line bg-warn-soft px-4 py-2 text-[13px] text-foreground print:hidden">
+            <span>The scheduler has not checked in for {schedulerStaleMinutes} {schedulerStaleMinutes === 1 ? "minute" : "minutes"}. Alerts, digests, backups and queued emails are paused.</span>
+            <Link to="/settings/backups" className="font-medium underline">Check status</Link>
+          </div>
         )}
         {messages.length > 0 && (
           <div className="mx-5 mt-3 flex items-center justify-between gap-3 rounded-full bg-card px-4 py-2 text-[13px] shadow-card print:hidden">
             <span>{messages.join(" ")}</span>
-            <button type="button" className="font-medium" onClick={onDismiss} aria-label="Dismiss">×</button>
+            {onDismiss && <button type="button" className="font-medium" onClick={onDismiss} aria-label="Dismiss">×</button>}
           </div>
         )}
       </div>

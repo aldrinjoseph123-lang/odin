@@ -22,7 +22,15 @@ function arm(id: number, ms: number) {
 
 export function toast(text: string, opts: { tone?: "ok" | "bad"; action?: Toast["action"] } = {}) {
   const t: Toast = { id: ++next, text, tone: opts.tone ?? "ok", action: opts.action }
-  items = [...items.slice(-2), t]
+  if (items.length >= 3) {
+    const dropIdx = items.findIndex((x) => x.tone === "ok" && !x.action)
+    const evict = items[dropIdx >= 0 ? dropIdx : 0]
+    const tm = timers.get(evict.id)
+    if (tm) { clearTimeout(tm.handle); timers.delete(evict.id) }
+    items = [...items.filter((x) => x.id !== evict.id), t]
+  } else {
+    items = [...items, t]
+  }
   emit()
   if (!t.action && t.tone !== "bad") { timers.set(t.id, { left: 4000, since: 0 }); arm(t.id, 4000) }
   return t.id

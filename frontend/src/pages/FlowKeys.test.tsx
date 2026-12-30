@@ -18,7 +18,7 @@ const mount = () => render(<MemoryRouter initialEntries={["/board"]}><Flow user=
 
 describe("1–4 switch the Flow views (B6)", () => {
   it("goes to Kanban, Gantt, Calendar and back to the list", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await screen.findByText("Late one")
     for (const [key, view] of [["2", "kanban"], ["3", "gantt"], ["4", "calendar"], ["1", "list"]]) {
@@ -27,7 +27,7 @@ describe("1–4 switch the Flow views (B6)", () => {
     }
   })
   it("ignores a digit with a modifier, typed in a field, or with the single-key shortcuts off", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     localStorage.setItem("odin.pref.0.shortcut.slash", "false")
     mount()
     await screen.findByText("Late one")

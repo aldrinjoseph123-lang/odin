@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useLoad } from "@/lib/useLoad"
 import { EmptyState } from "@/components/EmptyState"
 import { Link } from "react-router-dom"
 import { buttonVariants } from "@/components/ui/button"
@@ -6,18 +7,17 @@ import { Input } from "@/components/ui/input"
 import { UserAvatar } from "@/components/UserAvatar"
 import { PageSkeleton, LoadError } from "@/components/PageSkeleton"
 import { Ago } from "@/components/Ago"
-import { ApiError, people, type PeopleData, type User } from "@/lib/api"
+import { people, type PeopleData, type User } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 // People: a card for everyone internal who is on active work — how much,
 // how much of it is late, and what they finished lately. A card opens the
 // person's page.
 export default function People(_props: { user: User }) {
-  const [d, setD] = useState<PeopleData | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data: d, error } = useLoad<PeopleData>("people", people)
   const [q, setQ] = useState("")
-  useEffect(() => { document.title = "People · Odin"; people().then(setD).catch((e) => setError(e instanceof ApiError ? e.message : "Could not load")) }, [])
-  if (error) return <LoadError message={error} />
+  useEffect(() => { document.title = "People · Odin" }, [])
+  if (error) return <LoadError message={error.message} />
   if (!d) return <PageSkeleton />
   const list = d.people.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()) || p.role.toLowerCase().includes(q.toLowerCase()))
   return (

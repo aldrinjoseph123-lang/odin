@@ -22,7 +22,7 @@ def calendar_feed(token):
     # so a stream of made-up tokens writes at most that many rows, never one per request
     user = ics.owner_of(token)
     if user is None:
-        if rate_limited("ics-miss", policy("ics_feed_per_hour"), 60):
+        if rate_limited("ics-miss:", policy("ics_feed_per_hour"), 60):
             return Response("Too many reads of this feed this hour.\n", status=429, mimetype="text/plain", headers={"Retry-After": "3600"})
         abort(404)
     if rate_limited(f"ics:{user['id']}", policy("ics_feed_per_hour"), 60, any_ip=True):

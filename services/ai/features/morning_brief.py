@@ -40,8 +40,8 @@ def gather(user_id):
         raise AIError("No open rollouts", "skip")
     rows = portfolio.build(projects)["rows"]
     today = local_today().isoformat()
-    tasks = db.execute("SELECT t.title, t.due_date, p.name AS rollout FROM tasks t JOIN projects p ON p.id = t.project_id "
-                       "WHERE t.assignee_id = ? AND t.done = 0 AND t.due_date IS NOT NULL AND t.due_date <= ? AND p.deleted_at IS NULL ORDER BY t.due_date LIMIT 12",
+    tasks = db.execute(f"SELECT t.title, t.due_date, p.name AS rollout FROM tasks t JOIN projects p ON p.id = t.project_id "
+                       f"WHERE t.assignee_id = ? AND t.done = 0 AND t.due_date IS NOT NULL AND t.due_date <= ? AND p.deleted_at IS NULL AND {PROJECT_OPEN_SQL} ORDER BY t.due_date LIMIT 12",
                        (user_id, today)).fetchall()
     since = (datetime.utcnow() - timedelta(hours=24)).isoformat()
     news = db.execute("SELECT title FROM notifications WHERE user_id = ? AND created_at >= ? AND kind != 'brief' ORDER BY id DESC LIMIT 12",

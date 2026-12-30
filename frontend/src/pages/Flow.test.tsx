@@ -54,7 +54,7 @@ describe("Flow list", () => {
   })
 
   it("filters, stage pills and grouping read from and write to the URL", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount("/board?filter=customer")
     expect((await screen.findAllByRole("button", { name: /, (Globex|Initech)\./ })).map((r) => r.getAttribute("aria-label")?.split(",")[0])).toEqual(["Other fine"])
     await user.click(screen.getByRole("button", { name: /^All, 4/ }))
@@ -70,7 +70,7 @@ describe("Flow list", () => {
   })
 
   it("the views switch is in the URL; an old Kibana link falls back to the list", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("radio", { name: "Calendar" }))
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Calendar")
@@ -97,7 +97,7 @@ describe("Flow list", () => {
   })
 
   it("switching views keeps the switcher and the focus; the choice is remembered (P2-42, advice B1)", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.click(await screen.findByRole("radio", { name: "Kanban" }))
     await screen.findByRole("group", { name: "Rollouts by stage" })
@@ -117,7 +117,7 @@ describe("Flow list", () => {
   })
 
   it("Gantt: a table of rollouts and their stages, dates in words, and it reloads with the Flow (P2-35, P3-47)", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount("/board?view=gantt&filter=attention")
     const table = await screen.findByRole("table", { name: "Rollouts on a timeline" })
     expect(table.querySelectorAll('[role="row"]')).toHaveLength(3)   // the header and the two that need attention

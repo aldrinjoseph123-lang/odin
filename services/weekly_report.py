@@ -106,27 +106,33 @@ def build():
     if policy("report_attach"):
         company = policy("company_name")
         from services.doc_templates import resolve
-        attachments.append((f"portfolio-report-{today.isoformat()}.pdf", render_portfolio(folio, resolve("portfolio")), "application/pdf"))
+        folio_pdf = (f"portfolio-report-{today.isoformat()}.pdf", render_portfolio(folio, resolve("portfolio")), "application/pdf")
+        size, skipped = 0, 0
+        if len(folio_pdf[1]) <= ATTACH_LIMIT:
+            attachments.append(folio_pdf)
+            size = len(folio_pdf[1])
+        else:
+            skipped += 1
         for p in projects:
             latest = db.execute("SELECT * FROM project_reports WHERE project_id = ? ORDER BY version DESC LIMIT 1", (p["id"],)).fetchone()
             if not latest:
+                continue
+            if size >= ATTACH_LIMIT:
+                skipped += 1
                 continue
             safe = file_stem(p["name"])
             if latest["kind"] == "snapshot":
                 pdf = render(json.loads(latest["data"]), {"summary": latest["summary"], "next_steps": latest["next_steps"], "asks": latest["asks"]})
             else:   # an old plain-text version
                 pdf = report_pdf(f"{p['name']} · report v{latest['version']}", (latest["body"] or "").splitlines(), f"Odin · {company} · saved {latest['created_at'][:10]}")
-            attachments.append((f"{safe}-report-v{latest['version']}.pdf", pdf, "application/pdf"))
-        kept, size = [], 0
-        for a in attachments:   # the portfolio report first, then the rollouts by name, while they fit
-            if size + len(a[1]) <= ATTACH_LIMIT:
-                kept.append(a)
-                size += len(a[1])
-        if len(kept) < len(attachments):
-            n = len(attachments) - len(kept)
-            html += (f"<p style='color:#6B7280'>{n} PDF report{'s were' if n != 1 else ' was'} left off to stay under Microsoft's "
-                     f"4 MB mail limit; open {'them' if n != 1 else 'it'} in Odin.</p>")
-        attachments = kept
+            if size + len(pdf) <= ATTACH_LIMIT:
+                attachments.append((f"{safe}-report-v{latest['version']}.pdf", pdf, "application/pdf"))
+                size += len(pdf)
+            else:
+                skipped += 1
+        if skipped:
+            html += (f"<p style='color:#6B7280'>{skipped} PDF report{'s were' if skipped != 1 else ' was'} left off to stay under Microsoft's "
+                     f"4 MB mail limit; open {'them' if skipped != 1 else 'it'} in Odin.</p>")
     return f"Odin weekly report · {today.strftime('%d %b %Y')}", html, summary, attachments
 
 
@@ -168,10 +174,13 @@ def send(to=None, teams=True, queue=True):
     if teams and policy("report_teams"):
         # The scheduler retries a report whose mail all failed: each Teams post goes out once a day, never again on the retry.
         db, today = get_db(), local_today().isoformat()
-        for name, on, post in (
+        from services import outbox
+        for name, on, enqueue, post in (
                 ("Teams channel", policy("notify_teams_enabled"),
+                 lambda: outbox.add("teams", outbox.BULK, to="channel", html=f"<b>{escape(subject)}</b><br>" + "<br>".join(escape(s) for s in summary)),
                  lambda: graph.send_teams_message(f"<b>{escape(subject)}</b><br>" + "<br>".join(escape(s) for s in summary))),
                 ("Teams webhook", policy("teams_webhook_url"),
+                 lambda: outbox.add("teams", outbox.BULK, to="webhook", title=subject, lines=summary, link=external_url("board")),
                  lambda: graph.post_teams_webhook(policy("teams_webhook_url"), subject, summary, external_url("board")))):
             if not on:
                 continue
@@ -180,8 +189,13 @@ def send(to=None, teams=True, queue=True):
             if row and row[0] == today:
                 posted.append(f"{name} already posted today")
                 continue
-            ok, _ = post()
-            posted.append(name if ok else f"{name} failed")
+            if queue:
+                enqueue()
+                ok = True
+                posted.append(f"{name} queued")
+            else:
+                ok, _ = post()
+                posted.append(name if ok else f"{name} failed")
             if ok:
                 db.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, today))
                 db.commit()

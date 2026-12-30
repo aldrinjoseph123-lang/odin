@@ -13,6 +13,7 @@ export function WorkloadRows({ w, limit }: { w: WorkloadData; limit: number }) {
   return (
     <ul className="divide-y divide-border text-[13px]">
       {people.map((p) => {
+        if (!p.weeks.length) return null
         const now = p.weeks[0], worst = p.weeks.reduce((a, c) => (c.pct > a.pct ? c : a)).level, word = levelWord(worst)
         return (
           <li key={p.id} className="flex items-center gap-3 py-2">

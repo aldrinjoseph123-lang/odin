@@ -14,6 +14,7 @@ export function MoveArrows({ name, first, last, busy, onMove }: { name: string; 
   const edge = useRef({ first, last })
   useEffect(() => { edge.current = { first, last } })
   async function go(dir: MoveDir) {
+    if (busy) return
     try { await onMove(dir) } finally {
       focusSoon(() => {
         const at = document.activeElement
@@ -26,8 +27,8 @@ export function MoveArrows({ name, first, last, busy, onMove }: { name: string; 
   }
   return (
     <span ref={box} className="flex shrink-0">
-      <Button type="button" variant="ghost" size="icon-sm" data-move="up" aria-label={`Move ${name} up`} className="text-muted-foreground" disabled={busy || first} onClick={() => void go("up")}><ArrowUp className="size-3.5" /></Button>
-      <Button type="button" variant="ghost" size="icon-sm" data-move="down" aria-label={`Move ${name} down`} className="text-muted-foreground" disabled={busy || last} onClick={() => void go("down")}><ArrowDown className="size-3.5" /></Button>
+      <Button type="button" variant="ghost" size="icon-sm" data-move="up" aria-label={`Move ${name} up`} className="text-muted-foreground aria-disabled:opacity-50" disabled={first} aria-disabled={first || busy || undefined} onClick={() => void go("up")}><ArrowUp className="size-3.5" /></Button>
+      <Button type="button" variant="ghost" size="icon-sm" data-move="down" aria-label={`Move ${name} down`} className="text-muted-foreground aria-disabled:opacity-50" disabled={last} aria-disabled={last || busy || undefined} onClick={() => void go("down")}><ArrowDown className="size-3.5" /></Button>
     </span>
   )
 }

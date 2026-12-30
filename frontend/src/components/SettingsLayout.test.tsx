@@ -15,7 +15,7 @@ const mount = () => render(<MemoryRouter initialEntries={["/settings/general"]}>
 
 describe("the Settings menu filter (B14)", () => {
   it("narrows the menu to matching areas and settings, and Enter jumps to the first", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     expect(screen.getByRole("link", { name: "Backups" })).toBeInTheDocument()
     await user.click(screen.getByLabelText("Filter settings"))
@@ -27,7 +27,7 @@ describe("the Settings menu filter (B14)", () => {
     expect(screen.getByRole("link", { name: "Backups" })).toBeInTheDocument()   // the filter clears after a jump
   })
   it("says so when nothing matches, and Esc restores the menu", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.type(screen.getByLabelText("Filter settings"), "zzzz")
     expect(screen.getByText(/No setting matches/)).toBeInTheDocument()
@@ -35,7 +35,7 @@ describe("the Settings menu filter (B14)", () => {
     expect(screen.getByRole("link", { name: "Backups" })).toBeInTheDocument()
   })
   it("matches an area by its name", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount()
     await user.type(screen.getByLabelText("Filter settings"), "backup")
     expect(screen.getByRole("link", { name: "Backups" })).toBeInTheDocument()

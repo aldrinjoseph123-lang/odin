@@ -45,7 +45,7 @@
     "Scoping"
    ],
    "state": "on_track",
-   "target_end_date": "2027-02-26",
+   "target_end_date": "2026-01-01",
    "team": [
     {
      "avatar_url": null,
@@ -59,7 +59,7 @@
     }
    ],
    "total_tasks": 5,
-   "updated_at": "2026-10-29T14:27:45.938630",
+   "updated_at": "2026-01-01T00:00:00",
    "vendor_name": "Palo Alto"
   },
   {
@@ -82,7 +82,7 @@
     "Scoping"
    ],
    "state": "overdue",
-   "target_end_date": "2026-09-19",
+   "target_end_date": "2026-01-01",
    "team": [
     {
      "avatar_url": null,
@@ -96,7 +96,7 @@
     }
    ],
    "total_tasks": 3,
-   "updated_at": "2026-10-29T14:27:45.867939",
+   "updated_at": "2026-01-01T00:00:00",
    "vendor_name": "Palo Alto"
   }
  ],

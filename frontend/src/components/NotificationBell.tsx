@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { Bell } from "lucide-react"
 import { Ago } from "@/components/Ago"
 import { markRead, notifications, type Notification } from "@/lib/api"
+import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
 // The bell: what happened that concerns you, whether or not mail is on.
@@ -12,12 +13,13 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
   const [unread, setUnread] = useState(initialUnread)
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<Notification[] | null>(null)
+  const [loadError, setLoadError] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const bell = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
 
   const refresh = useCallback(async () => {
-    try { const d = await notifications(); setUnread(d.unread); setRows(d.rows) } catch { /* offline: keep what we have */ }
+    try { const d = await notifications(); setUnread(d.unread); setRows(d.rows); setLoadError(false) } catch { setLoadError(true) }
   }, [])
   useEffect(() => {
     const tick = () => { if (!document.hidden) void refresh() }
@@ -37,12 +39,16 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
   }, [open, refresh])
 
   async function openOne(n: Notification) {
-    if (!n.read) { try { const r = await markRead({ id: n.id }); setUnread(r.unread) } catch { /* the link still works */ } }
+    if (!n.read) {
+      try { const r = await markRead({ id: n.id }); setUnread(r.unread) }
+      catch (e) { toast(e instanceof Error ? e.message : "Could not mark notification as read.", { tone: "bad" }) }
+    }
     setOpen(false)
     if (n.link) navigate(n.link)
   }
   async function readAll() {
-    try { const r = await markRead({ all: true }); setUnread(r.unread); setRows((rs) => rs?.map((x) => ({ ...x, read: true })) ?? rs) } catch { /* retry later */ }
+    try { const r = await markRead({ all: true }); setUnread(r.unread); setRows((rs) => rs?.map((x) => ({ ...x, read: true })) ?? rs) }
+    catch (e) { toast(e instanceof Error ? e.message : "Could not mark all notifications as read.", { tone: "bad" }) }
   }
 
   return (
@@ -54,13 +60,14 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
         {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[11px] font-semibold leading-4 text-primary-foreground">{unread > 99 ? "99+" : unread}</span>}
       </button>
       {open && (
-        <div role="dialog" aria-label="Notifications" className="fixed inset-x-4 top-14 z-50 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-96">
+        <div role="dialog" aria-label="Notifications" className="fixed inset-x-4 top-18 z-50 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-96">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <span className="text-[12px] font-semibold text-nav-fg">Notifications</span>
             {unread > 0 && <button type="button" onClick={readAll} className="text-[12px] text-primary-text hover:underline">Mark all read</button>}
           </div>
           <ul className="max-h-[60vh] overflow-y-auto">
-            {rows === null && <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">Loading…</li>}
+            {rows === null && !loadError && <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">Loading…</li>}
+            {rows === null && loadError && <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">Could not load notifications. <button type="button" onClick={() => void refresh()} className="text-primary-text hover:underline">Try again</button></li>}
             {rows?.length === 0 && <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">Nothing yet. Stage changes, tasks for you and mentions land here.</li>}
             {rows?.map((n) => (
               <li key={n.id}>

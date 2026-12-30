@@ -29,7 +29,7 @@ const someoneElses = { ...flow, rows: flow.rows.map((r) => (r.id === 2 ? { ...r,
 describe("Mine combines with the other filters", () => {
   it("Mine + Needs attention shows what is late on my rollouts; each chip toggles", async () => {
     vi.mocked(api.flow).mockResolvedValue(someoneElses)
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     mount("/board")
     await screen.findByText("Late one")
     expect(names()).toEqual(["Late one", "Stuck one"])                      // needs attention, anyone's

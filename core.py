@@ -238,9 +238,30 @@ def request_id():
     return g.request_id
 
 
+@app.before_request
+def _record_request_start():
+    import time
+    g._req_start = time.monotonic()
+
+
 @app.after_request
 def _echo_request_id(response):
     response.headers["X-Request-Id"] = request_id()   # the access log and the person's report quote it
+    if request.endpoint not in ("static", "spa_asset", "healthz"):
+        import time
+        started = g.get("_req_start")
+        ms = round((time.monotonic() - started) * 1000, 1) if started is not None else -1
+        route = request.url_rule.rule if request.url_rule else request.path
+        from gunicorn_logger import redact
+        user = session.get("user_id") if has_request_context() else None
+        logging.getLogger("odin.access").info(
+            "%s %s status=%s ms=%s user=%s",
+            request.method,
+            redact(route),
+            response.status_code,
+            ms,
+            user if user is not None else "-",
+        )
     return response
 
 
