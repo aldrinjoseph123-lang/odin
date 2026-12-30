@@ -182,12 +182,12 @@ export default function FlowGantt({ ids, stamp, selectedId, onSelect, portfolioP
                 <span className="sr-only">Timeline</span>
                 {/* each month's name sticks at the left edge while any of it is in view, so the first visible month is always named (P2-50) */}
                 {months.map((m, i) => (
-                  <span key={m} className="absolute top-1" style={{ left: x(m), width: x(months[i + 1] ?? addDays(t1, 1)) - x(m) }} aria-hidden>
+                  <span key={m} className="absolute top-1 overflow-hidden" style={{ left: x(m), width: x(months[i + 1] ?? addDays(t1, 1)) - x(m) }} aria-hidden>
                     <span className="sticky inline-block whitespace-nowrap pl-1 text-[12px] font-medium" style={{ left }}>{monthName(m)} {m.slice(0, 4)}</span>
                   </span>
                 ))}
                 {(dense ? mondays : days).map((d) => (
-                  <span key={d} aria-hidden className={cn("absolute bottom-1 text-center text-[11px] tabular-nums text-muted-foreground", d === data.today && "font-semibold text-foreground")}
+                  <span key={d} aria-hidden className={cn("absolute bottom-1 whitespace-nowrap text-center text-[11px] tabular-nums text-muted-foreground", d === data.today && "font-semibold text-foreground")}
                     style={{ left: x(d), width: dense ? 7 * px : px }}>
                     {zoom === "week" ? `${weekday(d)[0]} ${Number(d.slice(8))}` : Number(d.slice(8))}
                   </span>

@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import { askConfirm } from "@/lib/confirm"
 import { STATE } from "@/lib/state"
-import { dayOf, deltaText, fmtDate, fmtWhen, sinceLine, lateBy, monthName, monthTicks, shortDay, timelineDomain, weekday } from "@/lib/format"
+import { dayOf, deltaText, fmtDate, fmtWhen, sinceLine, lateBy, monthName, monthTicks, shortDay, tickAlign, timelineDomain, weekday } from "@/lib/format"
 import { addDays } from "@/lib/plan"
 import { configure, GRID_CLASS, keyOf, move, newUid, pack, pctChange, remove, reorder, resize, SPAN_CLASS, splitWindow, type LayoutItem, type Width } from "@/lib/dashboard"
 import { useMedia, useWidth } from "@/lib/useMeasure"
@@ -179,19 +179,26 @@ function Timeline({ rows, today, s, onExpand, large }: { rows: D["timeline"]; to
   const limit = large ? 200 : Number(s.limit ?? 12)
   const list = all ? shown : shown.slice(0, limit)
   const { t0, t1 } = timelineDomain(shown, today)
-  const pct = (t: number) => `${((t - t0) / (t1 - t0)) * 100}%`
+  const span = Math.max(1, t1 - t0)
+  const frac = (t: number) => Math.max(0, Math.min(1, (t - t0) / span))
+  const pct = (t: number) => `${frac(t) * 100}%`
   const now = dayOf(today)
   const [width, measure] = useWidth<HTMLDivElement>()
-  const months = monthTicks(t0, t1, width ? Math.max(2, Math.floor(width / 64)) : 8)
-  const crowded = months.some((tk) => Math.abs(tk.t - now) / (t1 - t0) * (width || 800) < 44)
+  const pxW = width || 800
+  const months = monthTicks(t0, t1, width ? Math.max(2, Math.floor(width / 72)) : 8)
+  // Keep month labels (incl. "Jan 2027") and "today" on separate rows whenever close in pixels.
+  const crowded = months.some((tk) => Math.abs(tk.t - now) / span * pxW < 64)
+  const todayRight = frac(now) > 0.85 || (1 - frac(now)) * pxW < 40
   return (
     <Widget title="Timeline" sub="start to target; grey is the share of stages done, red hatching is time past the target, a diamond is a milestone" action={<Link to="/board" className={pill}>Open the flow</Link>} onExpand={onExpand}>
       {shown.length === 0 ? <Quiet>No active rollouts{s.show === "attention" ? " need attention" : ""}.</Quiet> : (
-        <div className="grid grid-cols-[minmax(112px,1fr)_minmax(100px,1.2fr)_auto] gap-x-2 overflow-x-auto text-[13px] sm:grid-cols-[minmax(160px,256px)_minmax(0,1fr)_auto] sm:gap-x-3">
+        <div className="grid grid-cols-[minmax(112px,1fr)_minmax(100px,1.2fr)_auto] gap-x-2 overflow-x-auto text-[13px] sm:grid-cols-[minmax(130px,256px)_minmax(120px,1fr)_auto] sm:gap-x-3">
           <span />
-          <div ref={measure} className={cn("relative text-[11px] text-muted-foreground", crowded ? "h-9" : "h-5")}>
-            {months.map((tk) => <span key={tk.t} className="absolute top-0 -translate-x-1/2" style={{ left: pct(tk.t) }}>{tk.label}</span>)}
-            <span className={cn("absolute -translate-x-1/2 font-semibold text-foreground", crowded ? "top-4" : "top-0")} style={{ left: pct(now) }}>today</span>
+          <div ref={measure} className={cn("relative text-[11px] leading-none text-muted-foreground", crowded ? "h-9" : "h-5")}>
+            {months.map((tk) => (
+              <span key={tk.t} className={cn("absolute top-0 whitespace-nowrap", tickAlign(frac(tk.t)))} style={{ left: pct(tk.t) }}>{tk.label}</span>
+            ))}
+            <span className={cn("absolute whitespace-nowrap font-semibold text-foreground", tickAlign(frac(now)), crowded ? "top-5" : "top-0")} style={{ left: pct(now) }}>today</span>
           </div>
           <span />
           {list.map((r) => {
@@ -219,7 +226,8 @@ function Timeline({ rows, today, s, onExpand, large }: { rows: D["timeline"]; to
                     {over > 0 && <>
                       <span className="absolute top-1/2 block h-2.5 -translate-y-1/2 rounded-r-full" aria-hidden
                         style={{ left: pct(b), width: `calc(${pct(now)} - ${pct(b)})`, background: "repeating-linear-gradient(135deg, var(--bad-line) 0 3px, transparent 3px 6px)" }} />
-                      <span className="absolute top-1/2 -translate-y-1/2 pl-2 text-[11px] font-semibold text-bad" style={{ left: pct(now) }} aria-hidden>{over} d</span>
+                      <span className={cn("absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] font-semibold text-bad", todayRight ? "rounded bg-card/90 px-1" : "pl-2")}
+                        style={todayRight ? { right: `calc(100% - ${pct(now)} + 6px)` } : { left: pct(now) }} aria-hidden>{over} d</span>
                     </>}
                     <TooltipContent>{r.name} · {r.stage} · {fmtDate(r.start_date)} – {r.target_end_date ? fmtDate(r.target_end_date) : "no target"} · {Math.round(r.progress * 100)}% of stages{r.state !== "on_track" && ` · ${STATE[r.state].label}`}</TooltipContent>
                   </Tooltip>
