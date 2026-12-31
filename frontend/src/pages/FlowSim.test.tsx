@@ -21,7 +21,7 @@ vi.mock("@/lib/api", async (orig) => ({
 
 beforeEach(() => { localStorage.clear() })
 
-const names = () => screen.getAllByRole("button", { name: /, (Globex|Initech)\./ }).map((r) => r.getAttribute("aria-label")?.split(",")[0])
+const names = () => screen.getAllByRole("button").filter((b) => b.hasAttribute("data-row")).map((r) => r.querySelector("[title]")?.textContent)
 const mount = (url: string, user: api.User = admin) => render(<MemoryRouter initialEntries={[url]}><Flow user={user} /></MemoryRouter>)
 // Stuck one is nobody's but the first reader's colleague
 const someoneElses = { ...flow, rows: flow.rows.map((r) => (r.id === 2 ? { ...r, mine: false } : r)) }
@@ -33,14 +33,14 @@ describe("Mine combines with the other filters", () => {
     mount("/board")
     await screen.findByText("Late one")
     expect(names()).toEqual(["Late one", "Stuck one"])                      // needs attention, anyone's
-    await user.click(screen.getByRole("button", { name: /^Mine, / }))
-    await user.click(screen.getByRole("button", { name: /^Needs attention, / }))
+    await user.click(screen.getByRole("button", { name: /^Mine\b/ }))
+    await user.click(screen.getByRole("button", { name: /^Needs attention\b/ }))
     expect(names()).toEqual(["Late one"])                                   // both at once
-    expect(screen.getByRole("button", { name: /^Mine, / })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("button", { name: /^Needs attention, / })).toHaveAttribute("aria-pressed", "true")
-    await user.click(screen.getByRole("button", { name: /^Needs attention, / }))   // a second click clears the reading, Mine stays
-    expect(screen.getByRole("button", { name: /^Mine, / })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("button", { name: /^Needs attention, / })).toHaveAttribute("aria-pressed", "false")
+    expect(screen.getByRole("button", { name: /^Mine\b/ })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: /^Needs attention\b/ })).toHaveAttribute("aria-pressed", "true")
+    await user.click(screen.getByRole("button", { name: /^Needs attention\b/ }))   // a second click clears the reading, Mine stays
+    expect(screen.getByRole("button", { name: /^Mine\b/ })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: /^Needs attention\b/ })).toHaveAttribute("aria-pressed", "false")
   })
 
   it("the address carries both, and the old ?filter=mine still means Mine", async () => {
@@ -49,7 +49,7 @@ describe("Mine combines with the other filters", () => {
     await screen.findByText("Late one")
     expect(names()).toEqual(["Late one"])
     mount("/board?filter=mine")
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Mine, / }).at(-1)).toHaveAttribute("aria-pressed", "true"))
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Mine\b/ }).at(-1)).toHaveAttribute("aria-pressed", "true"))
   })
 })
 

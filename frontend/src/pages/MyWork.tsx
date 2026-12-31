@@ -59,7 +59,7 @@ function DueButton({ t, late, onChange }: { t: WorkTask; late: number; onChange:
       onChange={(v) => { setOpen(false); if (v !== (t.due_date ?? "")) onChange(v) }} className="h-7 shrink-0 px-2 text-[12px]" />
   )
   return (
-    <button type="button" onClick={() => setOpen(true)} aria-label={`${t.due_date ? `Due ${fmtDate(t.due_date)}` : "No date"}. Change the due date of ${t.title}`}
+    <button type="button" onClick={() => setOpen(true)} aria-label={`${label}${t.due_date && late > 0 ? ` (due ${fmtDate(t.due_date)})` : ""}. Change the due date of ${t.title}`}
       className={cn("h-7 shrink-0 whitespace-nowrap rounded-md px-2 text-[12px] hover:bg-muted", late > 0 ? "bg-bad-soft font-medium text-bad hover:bg-bad-soft/70" : "text-muted-foreground")}>
       {label}
     </button>

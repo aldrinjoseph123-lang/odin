@@ -245,7 +245,7 @@ const GROUP_HINTS: Record<string, string> = {
 function WhatIsThis({ label, text }: { label: string; text: string }) {
   return (
     <Popover>
-      <PopoverTrigger render={<button type="button" />} aria-label={`What is ${label}?`} className="ml-1 rounded-sm font-medium text-primary-text hover:underline">What is this?</PopoverTrigger>
+      <PopoverTrigger render={<button type="button" />} aria-label={`What is this? ${label}`} className="ml-1 rounded-sm font-medium text-primary-text hover:underline">What is this?</PopoverTrigger>
       <PopoverContent align="start" className="w-80 text-[13px] leading-relaxed wrap-anywhere">{text}</PopoverContent>
     </Popover>
   )
