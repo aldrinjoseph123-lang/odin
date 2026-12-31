@@ -33,7 +33,8 @@ const gantt: api.GanttData = {
 beforeEach(() => { localStorage.clear(); vi.mocked(api.flowPlan).mockClear() })
 
 const mount = (url = "/board") => render(<MemoryRouter initialEntries={[url]}><Flow user={admin} /></MemoryRouter>)
-const rows = () => screen.getAllByRole("button", { name: /, (Globex|Initech)\./ })
+const rows = () => screen.getAllByRole("button").filter((b) => b.hasAttribute("data-row"))
+const rowNames = () => rows().map((r) => r.querySelector("[title]")?.textContent)
 
 describe("Flow list", () => {
   it("holds CRM intakes in their own lane, in no count and not among the rollouts", async () => {
@@ -42,13 +43,13 @@ describe("Flow list", () => {
     mount()
     const lane = await screen.findByRole("region", { name: "Pending intake" })
     expect(lane).toHaveTextContent("Branch SD-WAN")
-    expect(rows().map((r) => r.getAttribute("aria-label")?.split(",")[0])).toEqual(["Late one", "Stuck one"])   // the lane's deal is not a row
+    expect(rowNames()).toEqual(["Late one", "Stuck one"])   // the lane's deal is not a row
   })
 
   it("lists the stuck rows and folds the on-track ones", async () => {
     mount()
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Active rollouts")
-    expect(rows().map((r) => r.getAttribute("aria-label")?.split(",")[0])).toEqual(["Late one", "Stuck one"])
+    expect(rowNames()).toEqual(["Late one", "Stuck one"])
     expect(screen.getByRole("button", { name: "Show 2 on-track rollouts" })).toBeInTheDocument()
     expect(screen.getAllByText("Next:").length).toBeGreaterThan(0)               // the next-task line
   })
@@ -56,8 +57,9 @@ describe("Flow list", () => {
   it("filters, stage pills and grouping read from and write to the URL", async () => {
     const user = userEvent.setup({ delay: null })
     mount("/board?filter=customer")
-    expect((await screen.findAllByRole("button", { name: /, (Globex|Initech)\./ })).map((r) => r.getAttribute("aria-label")?.split(",")[0])).toEqual(["Other fine"])
-    await user.click(screen.getByRole("button", { name: /^All, 4/ }))
+    await screen.findByText("Other fine")
+    expect(rowNames()).toEqual(["Other fine"])
+    await user.click(screen.getByRole("button", { name: /^All 4\b/ }))
     await user.click(screen.getByRole("button", { name: "Show 2 on-track rollouts" }))
     expect(rows()).toHaveLength(4)
     await user.click(screen.getByRole("button", { name: /^Deployment: 1\./ }))

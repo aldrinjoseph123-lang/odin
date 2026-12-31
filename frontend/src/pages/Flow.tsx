@@ -262,11 +262,9 @@ function RolloutRow({ r, selected, tabStop, onSelect, today, me }: {
     : <StateChip state={r.state} text={stateText(r)} />
   // The viewer is on most of their own rows: show who else is.
   const others = r.team.filter((p) => p.id !== me)
-  const t = r.next_task
   return (
     <li>
       <button type="button" data-row data-id={r.id} onClick={() => onSelect(r.id)} aria-current={selected || undefined} tabIndex={tabStop ? 0 : -1}
-        aria-label={`${r.name}${r.name.includes(r.client) ? "" : `, ${r.client}`}. ${r.stage}, stage ${r.stage_index + 1} of ${r.stages.length}. ${r.state === "on_track" ? `On track, ${stateText(r)} in stage` : `${STATE[r.state].label}, ${stateText(r)}`}${r.approval === "pending" ? ". Waiting on the customer's approval" : r.approval === "declined" ? ". Customer declined" : r.approval === "approved" ? ". Approved" : ""}. ${t ? `Next: ${t.title}${t.assignee ? `, ${t.assignee}` : ""}` : "No open task"}${r.stale ? `. Idle ${Math.round(r.idle_days ?? 0)} days` : ""}`}
         className={cn("grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
           "md:grid-cols-[minmax(240px,1.6fr)_minmax(120px,1fr)_210px_104px] md:gap-x-4 md:gap-y-1",
           selected ? "border-transparent bg-muted shadow-[inset_3px_0_0_var(--ring)]" : "border-transparent hover:bg-muted focus-visible:bg-muted")}>
@@ -279,7 +277,7 @@ function RolloutRow({ r, selected, tabStop, onSelect, today, me }: {
         {/* the row's own stages, so the bar reads on its own (shared columns left unlabelled gaps: critique 10 Oct) */}
         <span className="hidden md:col-start-2 md:row-span-2 md:row-start-1 md:grid md:gap-1">
           <Stepper stages={r.stages} index={r.stage_index} state={r.state} selected={selected} />
-          <span className="text-[11px] text-muted-foreground" aria-hidden>stage {r.stage_index + 1} of {r.stages.length}</span>
+          <span className="text-[11px] text-muted-foreground">stage {r.stage_index + 1} of {r.stages.length}</span>
         </span>
         {/* phones: the stage and a progress bar in place of the dots */}
         <span className="col-span-2 flex min-w-0 items-center gap-2 pl-4 md:col-span-1 md:col-start-3 md:row-span-2 md:row-start-1 md:grid md:gap-1 md:pl-0">
@@ -335,9 +333,9 @@ function FlowHeader({ data, title, views, filter, setFilter, group, setGroup, st
             <button type="button" onClick={() => setStage(null)} aria-label={`Stage ${stage}: show every stage`} className={cn(chip(true), "flex items-center gap-1")}>{stage} <X className="h-3 w-3" aria-hidden /></button>
           )}
           {chips.map((c) => (
-            <button key={c.key} type="button" onClick={() => pick(c.key)} aria-pressed={c.on} aria-label={`${c.label}, ${c.n}`}
+            <button key={c.key} type="button" onClick={() => pick(c.key)} aria-pressed={c.on}
               className={cn(chip(c.on), "flex items-center gap-1")}>
-              {c.label}{c.n ? <span className={c.on ? "text-background/70" : "text-muted-foreground"}>{c.n}</span> : null}
+              {c.label}{c.n ? <> <span className={c.on ? "text-background/70" : "text-muted-foreground"}>{c.n}</span></> : null}
             </button>
           ))}
           {setGroup && (
@@ -722,15 +720,15 @@ export function Detail({ d, reload, onMoved, onClose, standalone = false, report
                     <li key={`${it.kind}-${it.from}`} className="relative min-w-0 md:px-2 md:first:pl-0 md:last:pr-0">
                       {arrow}
                       <button type="button" onClick={() => setShowAll(true)} aria-expanded={false}
-                        aria-label={`${it.kind === "done" ? "Finished" : "Later"} stages: ${names.join(", ")}. Show every stage`}
                         title={names.join(" › ")}
                         className={cn("block min-h-[58px] w-full rounded-lg border-[1.5px] px-3 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                           it.kind === "done" ? "border-ok-line bg-ok-soft hover:bg-ok-soft/70" : "border-dashed border-input bg-card hover:bg-muted")}>
                         <span className={cn("flex items-start gap-1 text-[13px] font-semibold leading-tight", it.kind === "later" && "text-nav-fg")}>
-                          {it.kind === "done" && <Check className="mt-px h-3.5 w-3.5 shrink-0 text-ok" />}
+                          {it.kind === "done" && <Check className="mt-px h-3.5 w-3.5 shrink-0 text-ok" aria-hidden />}
                           {it.kind === "done" ? `${names.length} done` : `+${names.length} later`}
-                        </span>
+                        </span>{" "}
                         <span className="mt-1 block truncate text-[12px] text-muted-foreground">{names.join(", ")}</span>
+                        <span className="sr-only">. Show every stage</span>
                       </button>
                       {it.kind === "later" && open > 0 && <p className="mt-2 text-[12px] text-muted-foreground">{open} open task{open === 1 ? "" : "s"}</p>}
                     </li>

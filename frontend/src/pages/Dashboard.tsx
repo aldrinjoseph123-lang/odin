@@ -140,17 +140,17 @@ function Kpis({ k, s, onTile }: { k: D["kpis"]; s: S; onTile: (key: DashKey) => 
         const series = k.series[t.key]
         // the trend is grey; it takes its state's line colour only while the tile counts trouble
         const mark = n > 0 && t.tone === "bad" ? "var(--bad-line)" : n > 0 && t.tone === "warn" ? "var(--warn-line)" : "var(--nav-fg)"
+        const sub = t.key === "active" ? `${k.moved_this_week} stage move${k.moved_this_week === 1 ? "" : "s"} this week` : before != null ? `since ${fmtDate(k.since)}` : "no history yet"
         return (
-          <button key={t.key} type="button" onClick={() => onTile(t.key)} aria-label={`${t.label}: ${n}${before != null ? `, ${deltaText(n, before)} since ${fmtDate(k.since)}` : ""}. Show them`}
+          <button key={t.key} type="button" onClick={() => onTile(t.key)}
             className="panel flex min-w-0 flex-col p-4 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50">
-            <span className="flex items-center gap-2 text-[12px] text-muted-foreground"><t.icon className="h-3.5 w-3.5" aria-hidden />{t.label}</span>
+            <span className="flex items-center gap-2 text-[12px] text-muted-foreground"><t.icon className="h-3.5 w-3.5" aria-hidden />{t.label}</span>{" "}
             <span className="mt-2 flex items-baseline gap-2">
-              <span className={cn("text-[24px] font-semibold leading-none tracking-tight", n > 0 && t.tone === "bad" && "text-bad", n > 0 && t.tone === "warn" && "text-warn")}>{n}</span>
+              <span className={cn("text-[24px] font-semibold leading-none tracking-tight", n > 0 && t.tone === "bad" && "text-bad", n > 0 && t.tone === "warn" && "text-warn")}>{n}</span>{" "}
               {before != null && <span className={cn("rounded-full px-2 py-1 text-[11px] font-medium", tone)}>{deltaText(n, before)}</span>}
-            </span>
-            <span className="mt-1 text-[12px] text-muted-foreground">
-              {t.key === "active" ? `${k.moved_this_week} stage move${k.moved_this_week === 1 ? "" : "s"} this week` : before != null ? `since ${fmtDate(k.since)}` : "no history yet"}
-            </span>
+            </span>{" "}
+            <span className="mt-1 text-[12px] text-muted-foreground">{sub}</span>
+            <span className="sr-only">. Show them</span>
             {trend !== "none" && series.length > 1 && (
               <span className="mt-2 block h-9" aria-hidden>
                 <ResponsiveContainer width="100%" height="100%">

@@ -104,8 +104,8 @@ test("@smoke Mine chips: the Alerts page filters to my rollouts and the Flow com
   await expect(page).toHaveURL(/mine=1/)
   await expect(page.getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true")
   await page.goto("/board?filter=attention&mine=1")
-  await expect(page.getByRole("button", { name: /^Mine, / })).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByRole("button", { name: /^Needs attention, / })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: /^Mine\b/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: /^Needs attention\b/ })).toHaveAttribute("aria-pressed", "true")
   expectClean(errors)
 })
 
