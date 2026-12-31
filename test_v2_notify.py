@@ -284,13 +284,14 @@ class WhatsNewTestCase(Base):
         {"subject": "Version 9.9.0", "area": "Deployment"},
         {"subject": "Daily summaries on the Account page (services/notifications.py)", "area": "Server"},
         {"subject": "Kanban drags faster in Flow.tsx", "area": "Screens"},
+        {"subject": "Align button labels", "area": "Tests", "areas": ["Tests", "Screens"]},
         {"subject": "More tests", "area": "Tests"},
     ]}]}
 
     def test_the_summary_keeps_app_changes_and_drops_paths(self):
         from services.whats_new import summary
         s = summary("9.9.0", self.LOG)
-        self.assertEqual(s["items"], ["Daily summaries on the Account page", "Kanban drags faster in"])
+        self.assertEqual(s["items"], ["Daily summaries on the Account page", "Kanban drags faster in", "Align button labels"])
         self.assertIsNone(summary("1.0.0", self.LOG))
 
     def test_shown_once_per_release_to_staff(self):

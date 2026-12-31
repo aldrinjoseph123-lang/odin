@@ -280,7 +280,7 @@ test("@smoke crm intake: the seeded deal waits in the flow and its own list view
   await signIn(page, "admin", "/board")
   const lane = page.getByRole("region", { name: "Pending intake" })
   await expect(lane.getByText("Branch SD-WAN refresh")).toBeVisible()   // seeded through POST /api/v1/intake
-  await expect(page.locator("main").getByRole("button", { name: /^Branch SD-WAN refresh, / })).toHaveCount(0)   // a holding lane, not a rollout row
+  await expect(page.locator("main button[data-row]").filter({ hasText: "Branch SD-WAN refresh" })).toHaveCount(0)   // a holding lane, not a rollout row
   await page.goto("/projects")
   await page.getByRole("button", { name: /^Pending intake/ }).click()
   await expect(page.getByRole("region", { name: "Pending intake" }).getByRole("button", { name: "Confirm Branch SD-WAN refresh" })).toBeVisible()

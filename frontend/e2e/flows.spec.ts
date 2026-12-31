@@ -1255,7 +1255,7 @@ test("@flow crm intake: a deal posted with a create token waits pending, then a 
   await page.goto("/board")
   await expect(page.getByRole("region", { name: "Pending intake" }).getByText(name)).toHaveCount(0)
   // a new rollout is on track, and the list folds the on-track tail away (chunked lists)
-  const more = page.getByRole("button", { name: /^Show \d+ on-track rollouts?$/ }), row = page.getByRole("button", { name: new RegExp(`^${name}, `) })
+  const more = page.getByRole("button", { name: /^Show \d+ on-track rollouts?$/ }), row = page.locator("button[data-row]").filter({ hasText: name })
   await more.or(row).first().waitFor()
   if (await more.isVisible()) await more.click()
   await expect(row).toBeVisible()

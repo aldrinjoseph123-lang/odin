@@ -51,6 +51,6 @@ def summary(version, log=None):
     items = []
     for c in rel.get("commits") or []:
         text = clean(c.get("subject"))
-        if c.get("area") in SHOWN_AREAS and text and not SKIP.match(c.get("subject") or "") and text not in items:
+        if any(a in SHOWN_AREAS for a in (c.get("areas") or [c.get("area")])) and text and not SKIP.match(c.get("subject") or "") and text not in items:
             items.append(text)
     return {"version": version, "title": rel.get("title") or "", "items": items[:MAX_ITEMS]} if items else None
